@@ -65,6 +65,61 @@ services:
       retries: 3
       start_period: 40s
 
+  # Batch processor daemon for automated processing
+  batch-processor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: batch-processor
+    command: python -m document_splitting_service.batch_processor
+    environment:
+      # LLM Provider Configuration
+      - LLM_PROVIDER=${LLM_PROVIDER:-mistral-annotations}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY}
+      - MISTRAL_API_BASE=${MISTRAL_API_BASE:-https://api.mistral.ai}
+      - MISTRAL_MODEL=${MISTRAL_MODEL:-mistral-large-latest}
+      - MISTRAL_OCR_MODEL=${MISTRAL_OCR_MODEL:-mistral-ocr-latest}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+
+      # Filesystem Configuration
+      - FILESYSTEM_TYPE=${FILESYSTEM_TYPE:-local}
+      - LOCAL_INPUT_DIR=/app/input
+      - LOCAL_OUTPUT_DIR=/app/output
+      - LOCAL_PDF_OUTPUT_DIR=/app/output-pdf
+
+      # Agent Configuration
+      - AGENT_REGISTER_DETECTION_ENABLED=${AGENT_REGISTER_DETECTION_ENABLED:-true}
+
+      # Strategy Configuration
+      - STRATEGY_VISION_ENABLED=${STRATEGY_VISION_ENABLED:-false}
+      - STRATEGY_BARCODE_ENABLED=${STRATEGY_BARCODE_ENABLED:-true}
+      - STRATEGY_BLANK_PAGE_ENABLED=${STRATEGY_BLANK_PAGE_ENABLED:-true}
+      - STRATEGY_BLANK_PAGE_THRESHOLD=${STRATEGY_BLANK_PAGE_THRESHOLD:-0.05}
+      - STRATEGY_DIMENSION_ENABLED=${STRATEGY_DIMENSION_ENABLED:-true}
+      - STRATEGY_DIMENSION_THRESHOLD=${STRATEGY_DIMENSION_THRESHOLD:-1.5}
+
+      # Batch Processing Configuration
+      - BATCH_SIZE=${BATCH_SIZE:-10}
+
+      # Logging
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FORMAT=${LOG_FORMAT:-json}
+    volumes:
+      # Share same volumes as main service
+      - ${LOCAL_INPUT_DIR:-./input}:/app/input
+      - ${LOCAL_OUTPUT_DIR:-./output}:/app/output
+      - ${LOCAL_PDF_OUTPUT_DIR:-./output-pdf}:/app/output-pdf
+      - ./logs:/app/logs
+      # For development: mount source code (read-only)
+      - ./src:/app/src:ro
+    restart: unless-stopped
+    networks:
+      - splitting-network
+    depends_on:
+      - document-splitting-service
+    profiles:
+      - batch
+
   # Optional: Redis for caching (can be enabled later)
   redis:
     image: redis:7-alpine
