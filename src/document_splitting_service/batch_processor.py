@@ -143,8 +143,13 @@ class BatchProcessor:
         try:
             input_dir = Path(self.config.local_input_dir)
 
-            # Search for .lock files recursively
-            lock_files = list(input_dir.rglob("*.lock"))
+            # Search for .lock files in subdirectories (named .lock specifically)
+            lock_files = []
+            for subdir in input_dir.iterdir():
+                if subdir.is_dir():
+                    lock_file = subdir / ".lock"
+                    if lock_file.exists():
+                        lock_files.append(lock_file)
 
             # Filter out already processing batches
             lock_files = [
@@ -290,7 +295,11 @@ class BatchProcessor:
         Raises:
             Exception: If processing fails
         """
-        from document_splitting_service.api.dependencies import get_register_agent
+        from document_splitting_service.api.dependencies import (
+            get_config,
+            get_register_agent,
+            get_vision_provider,
+        )
 
         start_time = time.time()
 
@@ -309,8 +318,10 @@ class BatchProcessor:
             tiff_bytes = file.read_bytes()
             page_images.append(tiff_bytes)
 
-        # Create register detection agent
-        register_agent = get_register_agent()
+        # Create register detection agent (pass actual instances, not Depends)
+        config = get_config()
+        provider = get_vision_provider()
+        register_agent = get_register_agent(provider=provider, config=config)
 
         # Detect registers in batches
         from document_splitting_service.utils.batch_utils import chunk_list
@@ -365,6 +376,23 @@ class BatchProcessor:
 
         processing_time_ms = int((time.time() - start_time) * 1000)
 
+        # Save register detection results to output directory
+        output_dir = Path(self.config.local_output_dir) / job.batch_id
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        output_file = output_dir / "register_detection.json"
+        output_data = {
+            "batch_id": job.batch_id,
+            "pages_processed": len(files),
+            "registers_detected": registers_detected,
+            "processing_time_ms": processing_time_ms,
+            "timestamp": datetime.now().isoformat(),
+            "registers": register_infos,
+        }
+
+        output_file.write_text(json.dumps(output_data, indent=2))
+        logger.info(f"Batch {job.batch_id}: Saved register detection results to {output_file}")
+
         return BatchResult(
             success=True,
             batch_id=job.batch_id,
@@ -382,7 +410,8 @@ class BatchProcessor:
             result: Processing result
         """
         try:
-            fertig_file = job.lock_file.with_suffix(".fertig")
+            # Create .fertig file in same directory as .lock
+            fertig_file = job.lock_file.parent / ".fertig"
 
             # Write result summary to .fertig file
             summary = {
@@ -414,7 +443,8 @@ class BatchProcessor:
             result: Processing result with error
         """
         try:
-            error_file = job.lock_file.with_suffix(".error")
+            # Create .error file in same directory as .lock
+            error_file = job.lock_file.parent / ".error"
 
             # Write error details to .error file
             error_summary = {

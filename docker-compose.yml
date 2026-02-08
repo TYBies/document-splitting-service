@@ -72,6 +72,8 @@ services:
       dockerfile: Dockerfile
     container_name: batch-processor
     command: python -m document_splitting_service.batch_processor
+    healthcheck:
+      disable: true
     environment:
       # LLM Provider Configuration
       - LLM_PROVIDER=${LLM_PROVIDER:-mistral-annotations}
