@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.hypothesis/
+*.egg-info/
+*.egg
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*.swn
+.DS_Store
+
+# Project specific
+.env
+*.log
+logs/
+data/
+tests/
+docs/
+.git/
+.gitignore
+README.md
+poetry.lock
+.dockerignore
+Dockerfile
+docker-compose.yml
+docker-compose.override.yml
+
+# Development
+*.md
+!README.md
+.github/
+.gitlab-ci.yml
+.travis.yml
+Makefile

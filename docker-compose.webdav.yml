@@ -1,0 +1,29 @@
+# Docker Compose override for WebDAV/Nextcloud mode
+#
+# Usage:
+#   docker-compose -f docker-compose.yml -f docker-compose.webdav.yml up
+#
+# This override switches the filesystem from local to WebDAV/Nextcloud
+# and enables WebDAV-specific configuration.
+
+version: '3.8'
+
+services:
+  document-splitting-service:
+    environment:
+      # Override filesystem type to webdav
+      - FILESYSTEM_TYPE=webdav
+
+      # WebDAV/Nextcloud Configuration
+      - WEBDAV_URL=${WEBDAV_URL}
+      - WEBDAV_USERNAME=${WEBDAV_USERNAME}
+      - WEBDAV_PASSWORD=${WEBDAV_PASSWORD}
+      - WEBDAV_PATH=${WEBDAV_PATH:-/files/Documents}
+      - WEBDAV_VERIFY_SSL=${WEBDAV_VERIFY_SSL:-true}
+
+    # Remove local filesystem volume mounts (not needed for WebDAV)
+    volumes:
+      # Only mount logs directory
+      - ./logs:/app/logs
+      # For development: mount source code (read-only)
+      - ./src:/app/src:ro

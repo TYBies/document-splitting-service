@@ -1,0 +1,306 @@
+"""
+RegisterDetectionAgent - Micro-agent for separator page detection.
+
+Single Responsibility: Detect separator/divider pages (Trennblatt).
+Uses multiple strategies (vision, dimension, blank page, barcode) for robust detection.
+"""
+
+import asyncio
+import logging
+
+from document_splitting_service.config import SplittingConfig
+from document_splitting_service.strategies.base import (
+    RegisterDetectionStrategy,
+    RegisterResult,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class RegisterDetectionAgent:
+    """
+    Micro-agent for detecting separator/register pages.
+
+    Orchestrates multiple detection strategies:
+    1. Vision (LLM) - Expensive but accurate
+    2. Dimension - FREE (aspect ratio)
+    3. Blank Page - FREE (pixel density)
+    4. Barcode - FREE (QR code scanning)
+
+    Combination Methods:
+    - weighted: Combine strategies using their weights (default)
+    - voting: Majority vote (2+ strategies agree)
+    - any: Register if ANY strategy detects (high recall)
+    - all: Register if ALL strategies agree (high precision)
+
+    Example:
+        >>> from document_splitting_service.providers import ProviderFactory
+        >>> from document_splitting_service.strategies.vision_register import VisionRegisterStrategy
+        >>> from document_splitting_service.strategies.dimension_register import DimensionRegisterStrategy
+        >>>
+        >>> # Create strategies
+        >>> config = SplittingConfig()
+        >>> provider = ProviderFactory.create_provider(config)
+        >>> strategies = [
+        ...     VisionRegisterStrategy(provider),  # LLM-based
+        ...     DimensionRegisterStrategy(1.5),    # FREE
+        ... ]
+        >>>
+        >>> # Create agent
+        >>> agent = RegisterDetectionAgent(strategies, "weighted")
+        >>>
+        >>> # Detect register
+        >>> result = await agent.detect_register(image_bytes)
+        >>> if result.is_register:
+        ...     print(f"Separator detected: {result.reasoning}")
+    """
+
+    def __init__(
+        self,
+        strategies: list[RegisterDetectionStrategy],
+        combination_method: str = "weighted",
+        config: SplittingConfig | None = None,
+    ) -> None:
+        """
+        Initialize register detection agent.
+
+        Args:
+            strategies: List of detection strategies to use
+            combination_method: How to combine results ("weighted", "voting", "any", "all")
+            config: Optional splitting configuration
+
+        Raises:
+            ValueError: If no strategies provided or invalid combination method
+        """
+        if not strategies:
+            raise ValueError("At least one detection strategy required")
+
+        valid_methods = ["weighted", "voting", "any", "all"]
+        if combination_method not in valid_methods:
+            raise ValueError(
+                f"Invalid combination method: {combination_method}. "
+                f"Must be one of: {valid_methods}"
+            )
+
+        self.strategies = strategies
+        self.combination_method = combination_method
+        self.config = config
+
+        # Log strategy composition
+        llm_strategies = [s.name for s in strategies if s.requires_llm]
+        free_strategies = [s.name for s in strategies if not s.requires_llm]
+
+        logger.info(
+            f"RegisterDetectionAgent initialized with {len(strategies)} strategies: "
+            f"LLM={llm_strategies}, FREE={free_strategies}, "
+            f"combination={combination_method}"
+        )
+
+    async def detect_register(self, image: bytes) -> RegisterResult:
+        """
+        Detect if image is a separator/register page.
+
+        Runs all configured strategies and combines their results based on
+        the combination method.
+
+        Args:
+            image: Page image bytes
+
+        Returns:
+            Combined RegisterResult from all strategies
+
+        Example:
+            >>> result = await agent.detect_register(page_bytes)
+            >>> print(f"Register: {result.is_register}, Confidence: {result.confidence:.2%}")
+        """
+        # If only one strategy, use it directly
+        if len(self.strategies) == 1:
+            return await self.strategies[0].detect(image)
+
+        # Run all strategies in parallel
+        logger.debug(f"Running {len(self.strategies)} register detection strategies in parallel")
+
+        results = await asyncio.gather(
+            *[strategy.detect(image) for strategy in self.strategies],
+            return_exceptions=True,  # Don't fail if one strategy fails
+        )
+
+        # Filter out exceptions and log them
+        valid_pairs: list[tuple[RegisterDetectionStrategy, RegisterResult]] = []
+        for strategy, result in zip(self.strategies, results, strict=False):
+            if isinstance(result, Exception):
+                logger.error(
+                    f"Strategy {strategy.name} failed: {result}",
+                    exc_info=result,
+                )
+            else:
+                valid_pairs.append((strategy, result))
+
+        if not valid_pairs:
+            logger.error("All register detection strategies failed")
+            # Return safe default (not a register, low confidence)
+            return RegisterResult(
+                is_register=False,
+                confidence=0.0,
+                reasoning="All detection strategies failed",
+                detection_method="error",
+                metadata={"error": "all_strategies_failed"},
+            )
+
+        # Combine results based on method
+        strategies = [s for s, _ in valid_pairs]
+        valid_results = [r for _, r in valid_pairs]
+
+        if self.combination_method == "weighted":
+            return self._combine_weighted(valid_results, strategies)
+        elif self.combination_method == "voting":
+            return self._combine_voting(valid_results, strategies)
+        elif self.combination_method == "any":
+            return self._combine_any(valid_results, strategies)
+        elif self.combination_method == "all":
+            return self._combine_all(valid_results, strategies)
+        else:
+            logger.warning(f"Unknown combination method: {self.combination_method}, using weighted")
+            return self._combine_weighted(valid_results, strategies)
+
+    def _combine_weighted(
+        self,
+        results: list[RegisterResult],
+        strategies: list[RegisterDetectionStrategy],
+    ) -> RegisterResult:
+        """
+        Combine results using weighted average.
+
+        Each strategy's result is weighted by its strategy.weight property.
+        """
+        total_weight = sum(s.weight for s in strategies)
+        weighted_confidence = (
+            sum(r.confidence * strategies[i].weight for i, r in enumerate(results)) / total_weight
+        )
+
+        # Register if weighted confidence > 0.5
+        is_register = weighted_confidence > 0.5
+
+        # Combine reasoning
+        reasoning_parts = [
+            f"{strategies[i].name}({r.confidence:.2%}): {r.reasoning[:50]}..."
+            for i, r in enumerate(results)
+        ]
+        combined_reasoning = " | ".join(reasoning_parts)
+
+        return RegisterResult(
+            is_register=is_register,
+            confidence=weighted_confidence,
+            reasoning=f"Weighted combination: {combined_reasoning}",
+            detection_method="weighted_combination",
+            metadata={
+                "strategy_results": [
+                    {
+                        "name": strategies[i].name,
+                        "is_register": r.is_register,
+                        "confidence": r.confidence,
+                        "weight": strategies[i].weight,
+                    }
+                    for i, r in enumerate(results)
+                ],
+                "total_weight": total_weight,
+            },
+        )
+
+    def _combine_voting(
+        self,
+        results: list[RegisterResult],
+        strategies: list[RegisterDetectionStrategy],
+    ) -> RegisterResult:
+        """Combine results using majority voting."""
+        register_votes = sum(1 for r in results if r.is_register)
+        total_votes = len(results)
+
+        is_register = register_votes > (total_votes / 2)
+
+        # Calculate average confidence of agreeing strategies
+        if is_register:
+            agreeing = [r for r in results if r.is_register]
+        else:
+            agreeing = [r for r in results if not r.is_register]
+
+        avg_confidence = sum(r.confidence for r in agreeing) / len(agreeing) if agreeing else 0.0
+
+        reasoning = f"Vote: {register_votes}/{total_votes} strategies detected register"
+
+        return RegisterResult(
+            is_register=is_register,
+            confidence=avg_confidence,
+            reasoning=reasoning,
+            detection_method="voting",
+            metadata={
+                "register_votes": register_votes,
+                "total_votes": total_votes,
+            },
+        )
+
+    def _combine_any(
+        self,
+        results: list[RegisterResult],
+        strategies: list[RegisterDetectionStrategy],
+    ) -> RegisterResult:
+        """Register if ANY strategy detects (high recall)."""
+        is_register = any(r.is_register for r in results)
+
+        if is_register:
+            # Use highest confidence from detecting strategies
+            detecting = [r for r in results if r.is_register]
+            best = max(detecting, key=lambda r: r.confidence)
+            best_idx = results.index(best)
+
+            # Preserve the best strategy's metadata (e.g., register_type, aspect_ratio)
+            # and add detecting_strategies list
+            combined_metadata = {
+                **(best.metadata or {}),  # Preserve original strategy's metadata
+                "detecting_strategies": [
+                    strategies[i].name for i, r in enumerate(results) if r.is_register
+                ],
+            }
+
+            return RegisterResult(
+                is_register=True,
+                confidence=best.confidence,
+                reasoning=f"Detected by {strategies[best_idx].name}: {best.reasoning}",
+                detection_method=f"any_{strategies[best_idx].name}",
+                metadata=combined_metadata,
+            )
+        else:
+            return RegisterResult(
+                is_register=False,
+                confidence=1.0,  # High confidence in negative result
+                reasoning="No strategy detected register",
+                detection_method="any",
+                metadata={},
+            )
+
+    def _combine_all(
+        self,
+        results: list[RegisterResult],
+        strategies: list[RegisterDetectionStrategy],
+    ) -> RegisterResult:
+        """Register if ALL strategies agree (high precision)."""
+        is_register = all(r.is_register for r in results)
+
+        if is_register:
+            # Use minimum confidence (conservative)
+            min_confidence = min(r.confidence for r in results)
+            return RegisterResult(
+                is_register=True,
+                confidence=min_confidence,
+                reasoning=f"All {len(results)} strategies agree: register detected",
+                detection_method="all_agree",
+                metadata={},
+            )
+        else:
+            return RegisterResult(
+                is_register=False,
+                confidence=1.0,
+                reasoning=f"Not all strategies agree (only {sum(1 for r in results if r.is_register)}/{len(results)})",
+                detection_method="all_disagree",
+                metadata={},
+            )

@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  document-splitting-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: document-splitting-service
+    ports:
+      - "8001:8000"
+    environment:
+      # LLM Provider Configuration
+      - LLM_PROVIDER=${LLM_PROVIDER:-mistral-annotations}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY}
+      - MISTRAL_API_BASE=${MISTRAL_API_BASE:-https://api.mistral.ai}
+      - MISTRAL_MODEL=${MISTRAL_MODEL:-mistral-large-latest}
+      - MISTRAL_OCR_MODEL=${MISTRAL_OCR_MODEL:-mistral-ocr-latest}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+
+      # Filesystem Configuration (local or webdav)
+      - FILESYSTEM_TYPE=${FILESYSTEM_TYPE:-local}
+      - LOCAL_INPUT_DIR=/app/input
+      - LOCAL_OUTPUT_DIR=/app/output
+      - LOCAL_PDF_OUTPUT_DIR=/app/output-pdf
+
+      # WebDAV Configuration (uncomment for Nextcloud mode)
+      # - WEBDAV_URL=${WEBDAV_URL}
+      # - WEBDAV_USERNAME=${WEBDAV_USERNAME}
+      # - WEBDAV_PASSWORD=${WEBDAV_PASSWORD}
+      # - WEBDAV_PATH=${WEBDAV_PATH:-/files/Documents}
+      # - WEBDAV_VERIFY_SSL=${WEBDAV_VERIFY_SSL:-true}
+
+      # Agent Configuration
+      - AGENT_BOUNDARY_DETECTION_ENABLED=${AGENT_BOUNDARY_DETECTION_ENABLED:-true}
+      - AGENT_BOUNDARY_DETECTION_CONFIDENCE_THRESHOLD=${AGENT_BOUNDARY_DETECTION_CONFIDENCE_THRESHOLD:-0.90}
+      - AGENT_REGISTER_DETECTION_ENABLED=${AGENT_REGISTER_DETECTION_ENABLED:-true}
+
+      # Strategy Configuration (enable/disable for cost optimization)
+      - STRATEGY_VISION_ENABLED=${STRATEGY_VISION_ENABLED:-true}
+      - STRATEGY_BARCODE_ENABLED=${STRATEGY_BARCODE_ENABLED:-true}
+      - STRATEGY_BLANK_PAGE_ENABLED=${STRATEGY_BLANK_PAGE_ENABLED:-true}
+      - STRATEGY_BLANK_PAGE_THRESHOLD=${STRATEGY_BLANK_PAGE_THRESHOLD:-0.05}
+      - STRATEGY_DIMENSION_ENABLED=${STRATEGY_DIMENSION_ENABLED:-true}
+      - STRATEGY_DIMENSION_THRESHOLD=${STRATEGY_DIMENSION_THRESHOLD:-1.5}
+
+      # Logging Configuration
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FORMAT=${LOG_FORMAT:-json}
+    volumes:
+      # Mount input/output directories for local filesystem mode
+      - ${LOCAL_INPUT_DIR:-./input}:/app/input
+      - ${LOCAL_OUTPUT_DIR:-./output}:/app/output
+      - ${LOCAL_PDF_OUTPUT_DIR:-./output-pdf}:/app/output-pdf
+      # Mount logs directory
+      - ./logs:/app/logs
+      # For development: mount source code (read-only)
+      - ./src:/app/src:ro
+    restart: unless-stopped
+    networks:
+      - splitting-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; resp = httpx.get('http://localhost:8000/health'); exit(0 if resp.status_code == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Redis for caching (can be enabled later)
+  redis:
+    image: redis:7-alpine
+    container_name: splitting-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - splitting-network
+    profiles:
+      - cache
+
+  # Optional: PostgreSQL for metadata storage (can be enabled later)
+  postgres:
+    image: postgres:15-alpine
+    container_name: splitting-postgres
+    environment:
+      - POSTGRES_USER=splitting
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-splitting123}
+      - POSTGRES_DB=document_splitting
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - splitting-network
+    profiles:
+      - database
+
+networks:
+  splitting-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  postgres-data:

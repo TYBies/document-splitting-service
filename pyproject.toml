@@ -1,0 +1,114 @@
+[tool.poetry]
+name = "document-splitting-service"
+version = "0.1.0"
+description = "High-accuracy document splitting service with multi-strategy detection"
+authors = ["Smart Automation Team"]
+readme = "README.md"
+packages = [{include = "document_splitting_service", from = "src"}]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+mistralai = "^1.11.1"
+pillow = "^11.0.0"
+numpy = "^2.0.0"
+opencv-python = "^4.10.0"
+pydantic = "^2.10.0"
+pydantic-settings = "^2.7.0"
+httpx = "^0.28.1"
+tenacity = "^9.0.0"
+fastapi = ">=0.116.0"
+uvicorn = "^0.34.0"
+python-multipart = "^0.0.20"
+zxing-cpp = "^2.2.1"
+starlette = ">=0.49.1"
+defusedxml = "^0.7.1"
+aiohttp = "^3.13.3"
+dependency-injector = "^4.48.3"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3.4"
+pytest-asyncio = "^0.24.0"
+pytest-cov = "^6.0.0"
+black = "^24.10.0"
+ruff = "^0.8.4"
+mypy = "^1.14.0"
+types-pillow = "^10.0.0"
+# Security and quality tools
+bandit = {extras = ["toml"], version = "^1.7.10"}
+safety = "^3.2.11"
+pre-commit = "^4.0.1"
+# Additional type stubs
+types-requests = "^2.32.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+line-length = 100
+target-version = ['py311']
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+]
+ignore = [
+    "E501",    # line too long (handled by black)
+    "B008",    # do not perform function calls in argument defaults
+    "B904",    # raise ... from err
+    "W191",    # indentation contains tabs
+    "S101",    # use of assert detected (pytest uses assert)
+    "S311",    # standard pseudo-random generators are not suitable for cryptographic purposes
+]
+
+[tool.ruff.per-file-ignores]
+"tests/**/*.py" = ["ALL"]  # Relax all rules for tests in initial commit
+"**/archived/**/*.py" = ["ALL"]  # Relax all rules for archived code
+"examples/**/*.py" = ["F841"]  # Allow unused variables in examples
+"scripts/**/*.py" = ["F841"]  # Allow unused variables in scripts
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = false
+warn_unused_configs = false
+disallow_untyped_defs = false
+disallow_any_unimported = false
+no_implicit_optional = false
+warn_redundant_casts = false
+warn_unused_ignores = false
+warn_no_return = false
+check_untyped_defs = false
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+pythonpath = ["src"]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["*/tests/*", "*/__pycache__/*"]
+
+[tool.coverage.report]
+precision = 2
+show_missing = true
+skip_covered = false
+
+[tool.bandit]
+exclude_dirs = ["tests", "venv", ".venv"]
+skips = ["B101", "B601"]  # B101: assert_used (allowed in pytest), B601: paramiko calls
+
+[tool.bandit.assert_used]
+skips = ["*/test_*.py", "*_test.py"]
