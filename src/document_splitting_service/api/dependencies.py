@@ -22,7 +22,9 @@ from document_splitting_service.strategies import (
     BarcodeRegisterStrategy,
     BlankPageRegisterStrategy,
     DimensionRegisterStrategy,
+    EdgeHolesRegisterStrategy,
     ExampleRegisterStrategy,
+    OcrSparsityRegisterStrategy,
     VisionBoundaryStrategy,
     VisionRegisterStrategy,
 )
@@ -234,7 +236,12 @@ def get_register_agent(
 
     # Dimension strategy (aspect ratio)
     if config.strategy_dimension_enabled:
-        strategies.append(DimensionRegisterStrategy(threshold=config.strategy_dimension_threshold))
+        strategies.append(
+            DimensionRegisterStrategy(
+                threshold=config.strategy_dimension_threshold,
+                content_veto_ratio=config.strategy_dimension_content_veto_ratio,
+            )
+        )
         logger.debug(
             f"Enabled dimension register strategy (threshold={config.strategy_dimension_threshold})"
         )
@@ -244,6 +251,36 @@ def get_register_agent(
         strategies.append(BlankPageRegisterStrategy(threshold=config.strategy_blank_page_threshold))
         logger.debug(
             f"Enabled blank page register strategy (threshold={config.strategy_blank_page_threshold})"
+        )
+
+    # Edge holes strategy (binder holes / tab slots)
+    if config.strategy_edge_holes_enabled:
+        strategies.append(
+            EdgeHolesRegisterStrategy(
+                margin_ratio=config.strategy_edge_holes_margin_ratio,
+                min_component_area_ratio=config.strategy_edge_holes_min_area_ratio,
+                blank_foreground_ratio=config.strategy_edge_holes_blank_foreground_ratio,
+                blank_margin_ratio=config.strategy_edge_holes_blank_margin_ratio,
+                uniform_stddev_threshold=config.strategy_edge_holes_uniform_stddev,
+                min_color_saturation=config.strategy_edge_holes_min_color_saturation,
+                content_veto_foreground_ratio=config.strategy_edge_holes_content_veto_ratio,
+            )
+        )
+        logger.debug("Enabled edge holes register strategy (binder holes/tabs)")
+
+    # OCR Sparsity strategy (text sparsity via Tesseract)
+    if config.strategy_ocr_sparsity_enabled:
+        strategies.append(
+            OcrSparsityRegisterStrategy(
+                lang=config.strategy_ocr_sparsity_lang,
+                min_confidence=config.strategy_ocr_sparsity_min_confidence,
+                max_words=config.strategy_ocr_sparsity_max_words,
+                psm=config.strategy_ocr_sparsity_psm,
+            )
+        )
+        logger.debug(
+            f"Enabled OCR sparsity register strategy "
+            f"(lang={config.strategy_ocr_sparsity_lang}, weight=2.0)"
         )
 
     # Barcode strategy (QR code)
@@ -273,12 +310,12 @@ def get_register_agent(
         strategies.append(BlankPageRegisterStrategy(threshold=config.strategy_blank_page_threshold))
 
     # Create agent
-    # Use "any" combination: if ANY strategy detects register, count it
-    # This allows FREE dimension strategy to detect registers without vision
-    # overriding with "not a register" votes
+    # Use "weighted" combination: strategies must build consensus via their weights.
+    # This prevents a single noisy strategy from causing false positives.
+    # With dimension(0.3) + edge_holes(0.5), both must agree for confidence > 0.5.
     agent = RegisterDetectionAgent(
         strategies=strategies,
-        combination_method="any",  # Changed from "weighted" to "any"
+        combination_method="weighted",
         config=config,
     )
 

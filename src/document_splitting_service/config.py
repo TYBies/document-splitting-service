@@ -99,6 +99,18 @@ class SplittingConfig(BaseSettings):
         description="Number of pages to process in parallel",
         alias="BATCH_SIZE",
     )
+    batch_poll_enabled: bool = Field(
+        default=True,
+        description="Enable batch polling loop (false = one-shot run)",
+        alias="BATCH_POLL_ENABLED",
+    )
+    batch_poll_interval_seconds: int = Field(
+        default=10,
+        ge=1,
+        le=3600,
+        description="Polling interval in seconds for batch processor",
+        alias="BATCH_POLL_INTERVAL_SECONDS",
+    )
     max_retries: int = Field(
         default=3,
         ge=0,
@@ -183,6 +195,100 @@ class SplittingConfig(BaseSettings):
         description="Blank page threshold (5% foreground pixels)",
         alias="STRATEGY_BLANK_PAGE_THRESHOLD",
     )
+    strategy_edge_holes_enabled: bool = Field(
+        default=False,
+        description="Enable edge-hole register detection (binder holes/tabs)",
+        alias="STRATEGY_EDGE_HOLES_ENABLED",
+    )
+    strategy_edge_holes_margin_ratio: float = Field(
+        default=0.15,
+        ge=0.05,
+        le=0.5,
+        description="Margin ratio to scan for holes/slots on each edge (left and right)",
+        alias="STRATEGY_EDGE_HOLES_MARGIN_RATIO",
+    )
+    strategy_edge_holes_min_area_ratio: float = Field(
+        default=0.0005,
+        ge=0.0,
+        le=0.01,
+        description="Min component area ratio for hole/slot candidates",
+        alias="STRATEGY_EDGE_HOLES_MIN_AREA_RATIO",
+    )
+    strategy_edge_holes_blank_foreground_ratio: float = Field(
+        default=0.12,
+        ge=0.0,
+        le=1.0,
+        description="Foreground ratio threshold for blankish divider pages",
+        alias="STRATEGY_EDGE_HOLES_BLANK_FOREGROUND_RATIO",
+    )
+    strategy_edge_holes_blank_margin_ratio: float = Field(
+        default=0.05,
+        ge=0.0,
+        le=0.2,
+        description="Margin ratio to ignore when computing blankness",
+        alias="STRATEGY_EDGE_HOLES_BLANK_MARGIN_RATIO",
+    )
+    strategy_edge_holes_uniform_stddev: float = Field(
+        default=15.0,
+        ge=0.0,
+        le=100.0,
+        description="Max grayscale stddev for uniform-colored divider pages",
+        alias="STRATEGY_EDGE_HOLES_UNIFORM_STDDEV",
+    )
+    strategy_edge_holes_min_color_saturation: float = Field(
+        default=12.0,
+        ge=0.0,
+        le=255.0,
+        description="Min HSV saturation to classify as colored paper (0-255). Pale registers (beige/gray) need ~12+",
+        alias="STRATEGY_EDGE_HOLES_MIN_COLOR_SATURATION",
+    )
+    strategy_edge_holes_content_veto_ratio: float = Field(
+        default=0.15,
+        ge=0.0,
+        le=1.0,
+        description="Foreground ratio above which a page is vetoed as register",
+        alias="STRATEGY_EDGE_HOLES_CONTENT_VETO_RATIO",
+    )
+    strategy_dimension_content_veto_ratio: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        description="Content ratio above which dimension strategy vetoes register detection",
+        alias="STRATEGY_DIMENSION_CONTENT_VETO_RATIO",
+    )
+    # OCR Sparsity strategy configuration
+    strategy_ocr_sparsity_enabled: bool = Field(
+        default=False,
+        description="Enable OCR sparsity register detection (text sparsity via Tesseract)",
+        alias="STRATEGY_OCR_SPARSITY_ENABLED",
+    )
+    strategy_ocr_sparsity_max_words: int = Field(
+        default=15,
+        ge=0,
+        le=100,
+        description="Maximum word count to consider a page as sparse (potential register)",
+        alias="STRATEGY_OCR_SPARSITY_MAX_WORDS",
+    )
+    strategy_ocr_sparsity_min_confidence: int = Field(
+        default=60,
+        ge=0,
+        le=100,
+        description="Minimum Tesseract word confidence to count a word",
+        alias="STRATEGY_OCR_SPARSITY_MIN_CONFIDENCE",
+    )
+    strategy_ocr_sparsity_lang: str = Field(
+        default="deu+eng",
+        description="Tesseract language(s) for OCR (e.g., 'deu+eng', 'eng')",
+        alias="STRATEGY_OCR_SPARSITY_LANG",
+    )
+    strategy_ocr_sparsity_psm: int = Field(
+        default=6,
+        ge=0,
+        le=13,
+        description="Tesseract page segmentation mode (PSM). 6=single block of text",
+        alias="STRATEGY_OCR_SPARSITY_PSM",
+    )
+
     strategy_keyword_enabled: bool = Field(
         default=False,
         description="Enable keyword register detection",

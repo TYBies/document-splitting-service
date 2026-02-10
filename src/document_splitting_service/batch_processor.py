@@ -15,6 +15,8 @@ from pathlib import Path
 
 from document_splitting_service.config import SplittingConfig
 from document_splitting_service.filesystem import FilesystemFactory
+from document_splitting_service.providers import ProviderFactory
+from document_splitting_service.utils.image_utils import filter_bottom_tiff_files
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +26,8 @@ class BatchJob:
     """Represents a batch processing job."""
 
     batch_id: str
-    lock_file: Path
-    input_dir: Path
+    lock_file: str
+    input_dir: str
     pattern: str = "*.tif"
     retry_count: int = 0
     max_retries: int = 3
@@ -63,20 +65,46 @@ class BatchProcessor:
         self.running = False
         self.active_jobs: dict[str, asyncio.Task] = {}
 
+        # Input/output roots (relative for WebDAV, absolute for local output)
+        if self.config.filesystem_type == "webdav":
+            self.input_root = self.config.webdav_input_dir
+            self.output_root = self.config.webdav_output_dir
+        else:
+            # Local filesystem: input is rooted at LocalFilesystem base_path
+            self.input_root = ""
+            self.output_root = self.config.local_output_dir
+
         # Batch processing settings
-        self.poll_interval = 10  # Check for new batches every 10 seconds
+        self.poll_interval = self.config.batch_poll_interval_seconds
+        self.poll_enabled = self.config.batch_poll_enabled
         self.max_parallel_batches = 3  # Process up to 3 batches concurrently
         self.retry_delay = 60  # Wait 60 seconds before retry
 
         logger.info(
             f"BatchProcessor initialized: poll={self.poll_interval}s, "
-            f"max_parallel={self.max_parallel_batches}, retry_delay={self.retry_delay}s"
+            f"poll_enabled={self.poll_enabled}, max_parallel={self.max_parallel_batches}, "
+            f"retry_delay={self.retry_delay}s"
         )
 
     async def start(self) -> None:
         """Start the batch processor daemon."""
         self.running = True
         logger.info("Batch processor started")
+
+        if not self.poll_enabled:
+            logger.info("Batch polling disabled; running single scan and exiting")
+            try:
+                await self._scan_and_process()
+                if self.active_jobs:
+                    logger.info(
+                        f"Waiting for {len(self.active_jobs)} active jobs to complete..."
+                    )
+                    await asyncio.gather(*self.active_jobs.values(), return_exceptions=True)
+            except Exception as e:
+                logger.error(f"Batch processor error: {e}", exc_info=True)
+            finally:
+                await self._cleanup()
+            return
 
         try:
             while self.running:
@@ -106,9 +134,66 @@ class BatchProcessor:
         if hasattr(self.filesystem, "cleanup"):
             await self.filesystem.cleanup()
 
+    def _join(self, *parts: str) -> str:
+        """Join path components using the filesystem helper if available."""
+        if hasattr(self.filesystem, "join_paths"):
+            return self.filesystem.join_paths(*parts)
+        return str(Path(*parts))
+
+    def _build_output_dir(self, batch_id: str) -> str:
+        """Build output directory path for the current filesystem."""
+        if self.config.filesystem_type == "webdav":
+            return self._join(self.output_root, batch_id)
+        output_root = Path(self.output_root)
+        if not output_root.is_absolute():
+            output_root = (Path.cwd() / output_root).resolve()
+        return str(output_root / batch_id)
+
+    def _build_output_file(self, output_dir: str, filename: str) -> str:
+        """Build output file path for the current filesystem."""
+        if self.config.filesystem_type == "webdav":
+            return self._join(output_dir, filename)
+        return str(Path(output_dir) / filename)
+
+    def _get_provider(self):
+        """
+        Create an LLM provider based on this instance's config.
+
+        Falls back to a NoOp provider if the configured provider is unavailable.
+        """
+        if ProviderFactory.is_provider_available(self.config.llm_provider, self.config):
+            return ProviderFactory.create_provider(self.config)
+
+        logger.warning(
+            f"Configured provider '{self.config.llm_provider}' unavailable; using NoOp provider"
+        )
+
+        from document_splitting_service.core.types import BoundaryResult
+
+        class _NoOpProvider:
+            async def analyze_document_boundary(self, image_base64: str, context=None):
+                return BoundaryResult(
+                    is_boundary=False,
+                    confidence=0.0,
+                    reasoning="No LLM provider available",
+                    detection_method="noop",
+                    page_summary="",
+                )
+
+            async def detect_register(self, image_base64: str) -> bool:
+                return False
+
+            async def close(self) -> None:
+                return None
+
+        return _NoOpProvider()
+
     async def _scan_and_process(self) -> None:
         """Scan for .lock files and process batches."""
         try:
+            # Always cleanup completed jobs so batches can be re-processed
+            self._cleanup_completed_jobs()
+
             # Find all .lock files in input directory
             lock_files = await self._find_lock_files()
 
@@ -118,7 +203,7 @@ class BatchProcessor:
             logger.info(f"Found {len(lock_files)} batch(es) ready for processing")
 
             # Process batches (respecting max parallel limit)
-            for lock_file in lock_files:
+            for lock_entry in lock_files:
                 # Check if we're at max capacity
                 while len(self.active_jobs) >= self.max_parallel_batches:
                     # Wait for a job to complete
@@ -126,68 +211,72 @@ class BatchProcessor:
                     self._cleanup_completed_jobs()
 
                 # Start processing this batch
-                batch_job = self._create_batch_job(lock_file)
+                batch_job = await self._create_batch_job(lock_entry)
                 if batch_job:
                     await self._start_batch_job(batch_job)
 
         except Exception as e:
             logger.error(f"Error scanning for batches: {e}", exc_info=True)
 
-    async def _find_lock_files(self) -> list[Path]:
+    async def _find_lock_files(self) -> list[tuple[str, str, str]]:
         """
         Find all .lock files in input directory.
 
         Returns:
-            List of .lock file paths
+            List of tuples (batch_id, lock_file_path, input_dir_path)
         """
         try:
-            input_dir = Path(self.config.local_input_dir)
+            # List entries under the input root
+            entries = await self.filesystem.list_directory(self.input_root)
 
-            # Search for .lock files in subdirectories (named .lock specifically)
-            lock_files = []
-            for subdir in input_dir.iterdir():
-                if subdir.is_dir():
-                    lock_file = subdir / ".lock"
-                    if lock_file.exists():
-                        lock_files.append(lock_file)
+            lock_entries: list[tuple[str, str, str]] = []
+            for entry in entries:
+                input_dir = self._join(self.input_root, entry)
 
-            # Filter out already processing batches
-            lock_files = [
-                f for f in lock_files if self._get_batch_id_from_lock(f) not in self.active_jobs
-            ]
+                if not await self.filesystem.is_directory(input_dir):
+                    continue
 
-            return lock_files
+                lock_file = self._join(input_dir, ".lock")
+                if not await self.filesystem.exists(lock_file):
+                    continue
+
+                batch_id = entry
+                if batch_id in self.active_jobs:
+                    continue
+
+                lock_entries.append((batch_id, lock_file, input_dir))
+
+            return lock_entries
 
         except Exception as e:
             logger.error(f"Error finding .lock files: {e}")
             return []
 
-    def _get_batch_id_from_lock(self, lock_file: Path) -> str:
-        """Extract batch ID from lock file path."""
-        # Use parent directory name as batch ID
-        return lock_file.parent.name
-
-    def _create_batch_job(self, lock_file: Path) -> BatchJob | None:
+    async def _create_batch_job(self, lock_entry: tuple[str, str, str]) -> BatchJob | None:
         """
-        Create batch job from lock file.
+        Create batch job from lock file entry.
 
         Args:
-            lock_file: Path to .lock file
+            lock_entry: Tuple of (batch_id, lock_file_path, input_dir_path)
 
         Returns:
             BatchJob or None if invalid
         """
         try:
-            batch_id = self._get_batch_id_from_lock(lock_file)
-            input_dir = lock_file.parent
+            batch_id, lock_file, input_dir = lock_entry
 
-            # Validate batch has TIFF files
-            tiff_files = list(input_dir.glob("*.tif")) + list(input_dir.glob("*.tiff"))
+            # Validate batch has TIFF files (input is always .tif)
+            tiff_files = await self.filesystem.list_directory(input_dir, pattern="*.tif")
+            tiff_files, removed = filter_bottom_tiff_files(tiff_files)
+            if removed:
+                logger.info(f"Batch {batch_id}: Filtered {removed} bottom .tif file(s)")
             if not tiff_files:
-                logger.warning(f"Batch {batch_id}: No TIFF files found, skipping")
+                logger.warning(f"Batch {batch_id}: No non-bottom .tif files found, skipping")
                 return None
 
-            logger.info(f"Batch {batch_id}: Found {len(tiff_files)} TIFF file(s) at {input_dir}")
+            logger.info(
+                f"Batch {batch_id}: Found {len(tiff_files)} .tif file(s) at {input_dir}"
+            )
 
             return BatchJob(
                 batch_id=batch_id,
@@ -230,57 +319,61 @@ class BatchProcessor:
             BatchResult with outcome
         """
         start_time = time.time()
+        logger.info(f"Batch {job.batch_id}: Processing started")
 
-        try:
-            logger.info(f"Batch {job.batch_id}: Processing started")
+        last_error: Exception | None = None
+        for attempt in range(job.max_retries + 1):
+            try:
+                result = await self._do_process_batch(job)
 
-            # Process the batch
-            result = await self._do_process_batch(job)
+                # Mark as complete
+                await self._mark_batch_complete(job, result)
 
-            # Mark as complete
-            await self._mark_batch_complete(job, result)
-
-            processing_time = int((time.time() - start_time) * 1000)
-            logger.info(
-                f"Batch {job.batch_id}: Completed successfully in {processing_time}ms "
-                f"({result.pages_processed} pages, {result.registers_detected} registers)"
-            )
-
-            return result
-
-        except Exception as e:
-            logger.error(
-                f"Batch {job.batch_id}: Processing failed (attempt {job.retry_count + 1}): {e}",
-                exc_info=True,
-            )
-
-            # Retry logic
-            if job.retry_count < job.max_retries:
-                job.retry_count += 1
+                processing_time = int((time.time() - start_time) * 1000)
                 logger.info(
-                    f"Batch {job.batch_id}: Retrying in {self.retry_delay}s "
-                    f"(attempt {job.retry_count}/{job.max_retries})"
+                    f"Batch {job.batch_id}: Completed successfully in {processing_time}ms "
+                    f"({result.pages_processed} pages, {result.registers_detected} registers)"
                 )
-                await asyncio.sleep(self.retry_delay)
-                return await self._process_batch(job)  # Recursive retry
 
-            # Max retries exceeded - mark as error
-            processing_time = int((time.time() - start_time) * 1000)
-            result = BatchResult(
-                success=False,
-                batch_id=job.batch_id,
-                pages_processed=0,
-                registers_detected=0,
-                processing_time_ms=processing_time,
-                error=str(e),
-                retry_count=job.retry_count,
-            )
+                job.retry_count = attempt
+                return result
 
-            await self._mark_batch_error(job, result)
+            except Exception as e:
+                last_error = e
+                logger.error(
+                    f"Batch {job.batch_id}: Processing failed (attempt {attempt + 1}): {e}",
+                    exc_info=True,
+                )
 
-            logger.error(f"Batch {job.batch_id}: Failed after {job.retry_count} retries: {e}")
+                if attempt < job.max_retries:
+                    job.retry_count = attempt + 1
+                    logger.info(
+                        f"Batch {job.batch_id}: Retrying in {self.retry_delay}s "
+                        f"(attempt {job.retry_count}/{job.max_retries})"
+                    )
+                    await asyncio.sleep(self.retry_delay)
+                    continue
+                break
 
-            return result
+        # Max retries exceeded - mark as error
+        processing_time = int((time.time() - start_time) * 1000)
+        result = BatchResult(
+            success=False,
+            batch_id=job.batch_id,
+            pages_processed=0,
+            registers_detected=0,
+            processing_time_ms=processing_time,
+            error=str(last_error) if last_error else "Unknown error",
+            retry_count=job.retry_count,
+        )
+
+        await self._mark_batch_error(job, result)
+
+        logger.error(
+            f"Batch {job.batch_id}: Failed after {job.retry_count} retries: {result.error}"
+        )
+
+        return result
 
     async def _do_process_batch(self, job: BatchJob) -> BatchResult:
         """
@@ -295,32 +388,32 @@ class BatchProcessor:
         Raises:
             Exception: If processing fails
         """
-        from document_splitting_service.api.dependencies import (
-            get_config,
-            get_register_agent,
-            get_vision_provider,
-        )
+        from document_splitting_service.api.dependencies import get_register_agent
 
         start_time = time.time()
 
-        # List TIFF files
-        files = list(job.input_dir.glob(job.pattern))
+        # List TIFF files (input is always .tif)
+        files = await self.filesystem.list_directory(job.input_dir, pattern=job.pattern)
+        files, removed = filter_bottom_tiff_files(files)
+        if removed:
+            logger.info(f"Batch {job.batch_id}: Filtered {removed} bottom .tif file(s)")
         files.sort()
 
         if not files:
-            raise ValueError(f"No files matching pattern {job.pattern}")
+            raise ValueError(f"No files matching pattern {job.pattern} after filtering")
 
         logger.info(f"Batch {job.batch_id}: Processing {len(files)} file(s)")
 
         # Read TIFF images (raw bytes, no upfront conversion)
         page_images: list[bytes] = []
-        for file in files:
-            tiff_bytes = file.read_bytes()
+        for filename in files:
+            file_path = self._join(job.input_dir, filename)
+            tiff_bytes = await self.filesystem.read_bytes(file_path)
             page_images.append(tiff_bytes)
 
-        # Create register detection agent (pass actual instances, not Depends)
-        config = get_config()
-        provider = get_vision_provider()
+        # Create register detection agent using this instance's config
+        config = self.config
+        provider = self._get_provider()
         register_agent = get_register_agent(provider=provider, config=config)
 
         # Detect registers in batches
@@ -360,7 +453,7 @@ class BatchProcessor:
         register_infos = []
         for idx, result in enumerate(register_results):
             if result.is_register:
-                filename = files[idx].name
+                filename = files[idx]
                 parts = filename.split("_")
                 page_number = parts[1] if len(parts) > 1 else str(idx)
 
@@ -377,10 +470,10 @@ class BatchProcessor:
         processing_time_ms = int((time.time() - start_time) * 1000)
 
         # Save register detection results to output directory
-        output_dir = Path(self.config.local_output_dir) / job.batch_id
-        output_dir.mkdir(parents=True, exist_ok=True)
+        output_dir = self._build_output_dir(job.batch_id)
+        await self.filesystem.create_directory(output_dir)
 
-        output_file = output_dir / "register_detection.json"
+        output_file = self._build_output_file(output_dir, "register_detection.json")
         output_data = {
             "batch_id": job.batch_id,
             "pages_processed": len(files),
@@ -389,8 +482,7 @@ class BatchProcessor:
             "timestamp": datetime.now().isoformat(),
             "registers": register_infos,
         }
-
-        output_file.write_text(json.dumps(output_data, indent=2))
+        await self.filesystem.write_text(output_file, json.dumps(output_data, indent=2))
         logger.info(f"Batch {job.batch_id}: Saved register detection results to {output_file}")
 
         return BatchResult(
@@ -411,7 +503,7 @@ class BatchProcessor:
         """
         try:
             # Create .fertig file in same directory as .lock
-            fertig_file = job.lock_file.parent / ".fertig"
+            fertig_file = self._join(job.input_dir, ".fertig")
 
             # Write result summary to .fertig file
             summary = {
@@ -424,10 +516,10 @@ class BatchProcessor:
                 "retry_count": job.retry_count,
             }
 
-            fertig_file.write_text(json.dumps(summary, indent=2))
+            await self.filesystem.write_text(fertig_file, json.dumps(summary, indent=2))
 
             # Remove .lock file
-            job.lock_file.unlink()
+            await self.filesystem.delete(job.lock_file)
 
             logger.info(f"Batch {job.batch_id}: Marked as complete (.fertig created)")
 
@@ -444,7 +536,7 @@ class BatchProcessor:
         """
         try:
             # Create .error file in same directory as .lock
-            error_file = job.lock_file.parent / ".error"
+            error_file = self._join(job.input_dir, ".error")
 
             # Write error details to .error file
             error_summary = {
@@ -456,11 +548,11 @@ class BatchProcessor:
                 "pages_processed": result.pages_processed,
             }
 
-            error_file.write_text(json.dumps(error_summary, indent=2))
+            await self.filesystem.write_text(error_file, json.dumps(error_summary, indent=2))
 
             # Remove .lock file
-            if job.lock_file.exists():
-                job.lock_file.unlink()
+            if await self.filesystem.exists(job.lock_file):
+                await self.filesystem.delete(job.lock_file)
 
             logger.error(f"Batch {job.batch_id}: Marked as error (.error created)")
 

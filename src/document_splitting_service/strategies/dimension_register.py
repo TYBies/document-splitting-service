@@ -8,6 +8,7 @@ Extracted from smart-automation's validate_register_by_dimensions().
 import logging
 from io import BytesIO
 
+import numpy as np
 from PIL import Image
 
 from document_splitting_service.strategies.base import RegisterDetectionStrategy, RegisterResult
@@ -26,27 +27,35 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
     - Regular documents: Portrait (aspect ratio < 1.0)
     - Register pages: Landscape (aspect ratio > threshold, default 1.5)
 
-    Cost: FREE (no LLM, just image metadata)
+    A content density veto prevents landscape documents with real text
+    from being misclassified as registers.
+
+    Cost: FREE (no LLM, just image metadata + quick pixel check)
     """
 
-    def __init__(self, threshold: float = 1.5) -> None:
+    def __init__(
+        self,
+        threshold: float = 1.5,
+        content_veto_ratio: float = 0.10,
+    ) -> None:
         """
         Initialize dimension register strategy.
 
         Args:
             threshold: Aspect ratio threshold for register detection (default: 1.5)
                       Values > threshold indicate landscape/register page
-                      Default 1.5 means width must be 1.5x+ the height
+            content_veto_ratio: If dark pixel ratio exceeds this, veto the
+                      register classification (page has real content)
         """
         self.threshold = threshold
+        self.content_veto_ratio = content_veto_ratio
 
     async def detect(self, image: bytes) -> RegisterResult:
         """
         Detect if image is a separator page by dimensions.
 
-        Registers can be:
-        1. Landscape orientation (aspect ratio > 2.0) - wide separator tabs
-        2. Wide portrait (aspect ratio 0.72-0.85) - portrait but wider than normal (0.71)
+        Landscape pages (aspect ratio > threshold) are register candidates,
+        but pages with significant text content are vetoed.
 
         Args:
             image: Page image bytes
@@ -55,35 +64,33 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
             RegisterResult with detection outcome
         """
         try:
-            # Load image and get dimensions
             img = Image.open(BytesIO(image))
             width, height = img.size
 
-            # Calculate aspect ratio
             aspect_ratio = width / height if height > 0 else 0.0
 
-            # Detect register by two patterns:
-            # 1. Landscape registers: very wide (aspect ratio > 2.0)
-            is_landscape_register = aspect_ratio > 2.0
+            is_register = aspect_ratio > self.threshold
 
-            # 2. Wide portrait registers: slightly wider than normal portrait
-            #    Normal documents: ~0.71, Wide portrait registers: 0.72-0.85
-            is_wide_portrait_register = 0.72 <= aspect_ratio <= 0.85
+            # Content density veto: landscape pages with real text are not registers
+            vetoed = False
+            content_ratio = 0.0
+            if is_register:
+                gray = img.convert("L")
+                arr = np.array(gray)
+                dark_pixels = int(np.sum(arr < 128))
+                total = int(arr.size)
+                content_ratio = dark_pixels / total if total > 0 else 0.0
+                if content_ratio > self.content_veto_ratio:
+                    is_register = False
+                    vetoed = True
 
-            is_register = is_landscape_register or is_wide_portrait_register
-
-            # Calculate confidence
-            if is_landscape_register:
-                # Very high confidence for landscape registers
-                confidence = min(0.95, 0.7 + (aspect_ratio - 2.0) * 0.1)
-                register_type = "Landscape"
-            elif is_wide_portrait_register:
-                # Medium-high confidence for wide portrait registers
-                # Closer to 0.72 = lower confidence, closer to 0.85 = higher confidence
-                confidence = 0.75 + (aspect_ratio - 0.72) * 0.5
-                register_type = "Wide portrait"
+            if is_register:
+                confidence = min(0.95, 0.7 + (aspect_ratio - self.threshold) * 0.1)
+                register_type = "Landscape register"
+            elif vetoed:
+                confidence = 0.0
+                register_type = "Landscape with content (vetoed)"
             else:
-                # Not a register
                 confidence = 0.0
                 register_type = "Regular document"
 
@@ -104,6 +111,8 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
                     "width": width,
                     "height": height,
                     "register_type": register_type if is_register else None,
+                    "content_ratio": content_ratio,
+                    "vetoed": vetoed,
                 },
             )
 
@@ -125,7 +134,7 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
     @property
     def weight(self) -> float:
         """Strategy weight."""
-        return 0.8  # 80% weight (accurate for BK0005 register patterns)
+        return 0.3
 
     @property
     def requires_llm(self) -> bool:
