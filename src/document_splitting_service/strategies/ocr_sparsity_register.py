@@ -110,21 +110,26 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         """Synchronous OCR detection (runs in thread pool)."""
         img = Image.open(BytesIO(image))
 
+        # ---- Two-tier foreground pre-filter (~5-10ms) ----
+        # Check color saturation BEFORE converting to grayscale.
+        # Colored register tabs (orange, green, blue) have high saturation.
+        mean_saturation = 0.0
+        if img.mode in ("RGB", "RGBA"):
+            sat_channel = np.array(img.convert("HSV"))[:, :, 1]
+            mean_saturation = float(np.mean(sat_channel))
+
         if img.mode != "L":
             img = img.convert("L")
 
-        # ---- Fast foreground pre-filter (~5ms) ----
-        # Content pages have lots of dark pixels (text, images).
-        # Register/separator pages are nearly blank (<5% foreground).
-        # If foreground ratio exceeds threshold, skip expensive Tesseract.
         pixels = np.array(img)
-        # Threshold 100: only count truly dark pixels (text on white).
-        # Colored register backgrounds (orange≈166, green≈120) stay above 100
-        # in grayscale and won't be miscounted as foreground.
+
+        # Tier 1 (strict): truly dark pixels (< 100).
+        # Black text on white reliably detected. Colored backgrounds
+        # (orange≈166, green≈120 in grayscale) stay above 100.
         foreground_ratio = float(np.mean(pixels < 100))
         if foreground_ratio > self.foreground_skip_ratio:
             logger.debug(
-                f"OCR pre-filter: foreground={foreground_ratio:.3f} "
+                f"OCR pre-filter (strict): foreground={foreground_ratio:.3f} "
                 f"> {self.foreground_skip_ratio} — skipping Tesseract (content page)"
             )
             return RegisterResult(
@@ -139,12 +144,42 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                     "foreground_ratio": round(foreground_ratio, 4),
                     "foreground_skip_ratio": self.foreground_skip_ratio,
                     "ocr_skipped": True,
+                    "prefilter_tier": "strict",
                 },
             )
 
+        # Tier 2 (relaxed): lighter pixels (< 180) catch gray text, images.
+        # Guard: only skip if page has LOW color saturation (< 20).
+        # Colored register backgrounds have HIGH saturation → protected.
+        if mean_saturation < 20.0:
+            foreground_relaxed = float(np.mean(pixels < 180))
+            if foreground_relaxed > self.foreground_skip_ratio:
+                logger.debug(
+                    f"OCR pre-filter (relaxed): foreground={foreground_relaxed:.3f} "
+                    f"> {self.foreground_skip_ratio}, saturation={mean_saturation:.1f} "
+                    f"— skipping Tesseract (content page, no colored background)"
+                )
+                return RegisterResult(
+                    is_register=False,
+                    confidence=0.0,
+                    reasoning=(
+                        f"OCR pre-filter: foreground ratio {foreground_relaxed:.3f} "
+                        f"(relaxed) exceeds {self.foreground_skip_ratio}, "
+                        f"saturation={mean_saturation:.1f} — content page, OCR skipped."
+                    ),
+                    detection_method="ocr_sparsity",
+                    metadata={
+                        "foreground_ratio": round(foreground_relaxed, 4),
+                        "foreground_skip_ratio": self.foreground_skip_ratio,
+                        "mean_saturation": round(mean_saturation, 1),
+                        "ocr_skipped": True,
+                        "prefilter_tier": "relaxed",
+                    },
+                )
+
         logger.debug(
-            f"OCR pre-filter: foreground={foreground_ratio:.3f} "
-            f"<= {self.foreground_skip_ratio} — running Tesseract"
+            f"OCR pre-filter: foreground_strict={foreground_ratio:.3f}, "
+            f"saturation={mean_saturation:.1f} — running Tesseract"
         )
 
         custom_config = f"--psm {self.psm} --oem 1"
@@ -168,7 +203,11 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                 high_conf_words.append({"text": text_stripped, "conf": conf})
 
         word_count = len(high_conf_words)
-        confidence = _word_count_to_confidence(word_count)
+        # max_words is the hard cutoff: pages with more words are NOT registers
+        if word_count > self.max_words:
+            confidence = 0.0
+        else:
+            confidence = _word_count_to_confidence(word_count)
         is_register = confidence > 0.0
 
         if is_register:

@@ -108,18 +108,53 @@ def _make_image_bytes(width=400, height=600, color="white") -> bytes:
 def _make_content_heavy_image_bytes(
     width=400, height=600, foreground_ratio=0.15
 ) -> bytes:
-    """Create image with lots of dark pixels (simulating content page).
+    """Create RGB image with lots of dark pixels (simulating content page).
 
-    foreground_ratio: fraction of pixels that should be dark (<180).
+    foreground_ratio: fraction of pixels that should be dark (<100 in grayscale).
+    Returns RGB image so saturation check works (low saturation = grayscale text).
     """
     rng = np.random.RandomState(42)
-    # Start with white image
-    pixels = np.full((height, width), 255, dtype=np.uint8)
-    # Add dark pixels to simulate text content
+    # Start with white image (RGB)
+    pixels = np.full((height, width, 3), 255, dtype=np.uint8)
+    # Add dark pixels to simulate black text content
     n_dark = int(height * width * foreground_ratio)
     dark_indices = rng.choice(height * width, size=n_dark, replace=False)
-    pixels.flat[dark_indices] = 50  # dark pixel (text)
-    img = Image.fromarray(pixels, mode="L")
+    for ch in range(3):
+        pixels.reshape(-1, 3)[dark_indices, ch] = 50  # dark pixel (text)
+    img = Image.fromarray(pixels, mode="RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _make_colored_register_image_bytes(
+    width=400, height=600, color=(255, 165, 0),
+) -> bytes:
+    """Create a colored register tab image (e.g. orange, green).
+
+    High color saturation, few dark pixels — should NOT be skipped by pre-filter.
+    """
+    img = Image.new("RGB", (width, height), color=color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _make_gray_content_image_bytes(
+    width=400, height=600, foreground_ratio=0.15,
+) -> bytes:
+    """Create RGB image with gray text (pixel value ~130) on white background.
+
+    These pixels are above 100 (so tier 1 won't catch them) but below 180
+    (so tier 2 will). Low saturation since it's grayscale text.
+    """
+    rng = np.random.RandomState(42)
+    pixels = np.full((height, width, 3), 255, dtype=np.uint8)
+    n_dark = int(height * width * foreground_ratio)
+    dark_indices = rng.choice(height * width, size=n_dark, replace=False)
+    for ch in range(3):
+        pixels.reshape(-1, 3)[dark_indices, ch] = 130  # gray text
+    img = Image.fromarray(pixels, mode="RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -219,6 +254,103 @@ class TestOcrSparsityPreFilter:
 
         assert "pre-filter" in result.reasoning.lower()
         assert "content page" in result.reasoning.lower() or "OCR skipped" in result.reasoning
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_tier2_skips_gray_text_page(self, mock_pytesseract):
+        """Gray text (>100, <180) on white should be caught by tier 2 pre-filter."""
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_gray_content_image_bytes(foreground_ratio=0.15))
+
+        assert result.is_register is False
+        assert result.confidence == 0.0
+        assert result.metadata["ocr_skipped"] is True
+        assert result.metadata["prefilter_tier"] == "relaxed"
+        mock_pytesseract.image_to_data.assert_not_called()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_colored_register_not_skipped_by_tier2(self, mock_pytesseract):
+        """Colored register page (high saturation) should NOT be skipped by tier 2."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        # Orange register tab: high saturation protects it from tier 2 skip
+        result = await strategy.detect(_make_colored_register_image_bytes(color=(255, 165, 0)))
+
+        assert result.metadata["ocr_skipped"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_green_register_not_skipped(self, mock_pytesseract):
+        """Green register tab should NOT be skipped (high saturation guard)."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_colored_register_image_bytes(color=(0, 180, 0)))
+
+        assert result.metadata["ocr_skipped"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_strict_tier_metadata(self, mock_pytesseract):
+        """Strict tier skip should include prefilter_tier='strict' in metadata."""
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_content_heavy_image_bytes(foreground_ratio=0.15))
+
+        assert result.metadata["prefilter_tier"] == "strict"
+
+
+# ---- max_words cutoff tests ----
+
+
+@pytest.mark.asyncio
+class TestOcrSparsityMaxWordsCutoff:
+    """Tests that max_words is used as a hard cutoff for register confidence."""
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_words_above_max_words_gives_zero_confidence(self, mock_pytesseract):
+        """6 words with max_words=5 should give confidence 0.0."""
+        words = [(f"word{i}", 80) for i in range(6)]
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(words)
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy(max_words=5)
+        result = await strategy.detect(_make_image_bytes())
+
+        assert result.is_register is False
+        assert result.confidence == 0.0
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_words_at_max_words_still_has_confidence(self, mock_pytesseract):
+        """5 words with max_words=5 should still use the confidence map."""
+        words = [(f"word{i}", 80) for i in range(5)]
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(words)
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy(max_words=5)
+        result = await strategy.detect(_make_image_bytes())
+
+        assert result.is_register is True
+        assert result.confidence == 0.80  # 5 words -> (4-7) bucket
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_default_max_words_allows_15(self, mock_pytesseract):
+        """Default max_words=15 should allow 15 words (confidence 0.30)."""
+        words = [(f"word{i}", 80) for i in range(15)]
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(words)
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()  # default max_words=15
+        result = await strategy.detect(_make_image_bytes())
+
+        assert result.is_register is True
+        assert result.confidence == 0.30
 
 
 # ---- Detection tests (mock Tesseract) ----
