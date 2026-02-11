@@ -40,3 +40,16 @@ htmlcov/
 .coverage.*
 .cache
 .pytest_cache/
+
+# Local environment/temp files
+.env.clean
+.env.test
+check_drive.ps1
+start_local_batch.sh
+nul
+
+# Local pipeline artifacts
+input/
+output/
+output-pdf/
+webdav_root/
