@@ -27,9 +27,9 @@ logger = logging.getLogger(__name__)
 # Register pages are nearly blank (0-5 words at most)
 # Content pages have many words (16+)
 _WORD_CONFIDENCE_MAP: list[tuple[int, float]] = [
-    (0, 0.95),   # 0 words: almost certainly a register
-    (3, 0.90),   # 1-3 words: very likely register (just a tab label)
-    (7, 0.80),   # 4-7 words: likely register
+    (0, 0.95),  # 0 words: almost certainly a register
+    (3, 0.90),  # 1-3 words: very likely register (just a tab label)
+    (7, 0.80),  # 4-7 words: likely register
     (10, 0.65),  # 8-10 words: ambiguous, needs other strategies
     (15, 0.30),  # 11-15 words: unlikely register
     # 16+ words: confidence = 0.0 (not a register)

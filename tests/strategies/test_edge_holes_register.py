@@ -56,9 +56,7 @@ class TestEdgeHolesRegisterStrategyDetect:
         draw.ellipse((360, 40, 390, 70), fill=(0, 0, 0))
         draw.ellipse((360, 320, 390, 350), fill=(0, 0, 0))
         # Small label on left
-        draw.rectangle(
-            (0, 180, 40, 210), fill=(255, 255, 255)
-        )
+        draw.rectangle((0, 180, 40, 210), fill=(255, 255, 255))
 
         strategy = EdgeHolesRegisterStrategy()
         result = await strategy.detect(_image_bytes(img))
@@ -70,21 +68,13 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_uniform_color_with_holes_is_register(self):
         """Yellow/orange page with holes and thin lines -> register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(240, 200, 80)
-        )
+        img = Image.new("RGB", (400, 400), color=(240, 200, 80))
         draw = ImageDraw.Draw(img)
-        draw.ellipse(
-            (360, 60, 390, 90), fill=(0, 0, 0)
-        )
-        draw.ellipse(
-            (360, 310, 390, 340), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 60, 390, 90), fill=(0, 0, 0))
+        draw.ellipse((360, 310, 390, 340), fill=(0, 0, 0))
         # Add thin lines (simulate index lines)
         for y in range(40, 360, 40):
-            draw.line(
-                (20, y, 340, y), fill=(60, 60, 60), width=1
-            )
+            draw.line((20, y, 340, y), fill=(60, 60, 60), width=1)
 
         strategy = EdgeHolesRegisterStrategy(
             uniform_stddev_threshold=25.0,
@@ -96,9 +86,7 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_blank_without_holes_not_register(self):
         """Blank beige page without holes -> NOT register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(230, 220, 200)
-        )
+        img = Image.new("RGB", (400, 400), color=(230, 220, 200))
         strategy = EdgeHolesRegisterStrategy()
         result = await strategy.detect(_image_bytes(img))
 
@@ -108,20 +96,12 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_holes_with_content_not_register(self):
         """Page with holes but lots of content -> NOT register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(230, 220, 200)
-        )
+        img = Image.new("RGB", (400, 400), color=(230, 220, 200))
         draw = ImageDraw.Draw(img)
-        draw.ellipse(
-            (360, 40, 390, 70), fill=(0, 0, 0)
-        )
-        draw.ellipse(
-            (360, 320, 390, 350), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 40, 390, 70), fill=(0, 0, 0))
+        draw.ellipse((360, 320, 390, 350), fill=(0, 0, 0))
         # Large content block exceeds blankness threshold
-        draw.rectangle(
-            (50, 100, 300, 300), fill=(0, 0, 0)
-        )
+        draw.rectangle((50, 100, 300, 300), fill=(0, 0, 0))
 
         strategy = EdgeHolesRegisterStrategy()
         result = await strategy.detect(_image_bytes(img))
@@ -131,13 +111,9 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_white_paper_one_hole_not_register(self):
         """White paper with only 1 hole on right -> NOT register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(255, 255, 255)
-        )
+        img = Image.new("RGB", (400, 400), color=(255, 255, 255))
         draw = ImageDraw.Draw(img)
-        draw.ellipse(
-            (360, 180, 390, 210), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 180, 390, 210), fill=(0, 0, 0))
 
         strategy = EdgeHolesRegisterStrategy()
         result = await strategy.detect(_image_bytes(img))
@@ -147,13 +123,9 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_colored_paper_one_hole_is_register(self):
         """Colored (salmon) paper with 1 hole on right -> register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(220, 150, 130)
-        )
+        img = Image.new("RGB", (400, 400), color=(220, 150, 130))
         draw = ImageDraw.Draw(img)
-        draw.ellipse(
-            (360, 180, 390, 210), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 180, 390, 210), fill=(0, 0, 0))
 
         strategy = EdgeHolesRegisterStrategy(
             min_color_saturation=20.0,
@@ -172,21 +144,13 @@ class TestEdgeHolesRegisterStrategyDetect:
         the blankish gate, then a low content_veto to catch it.
         """
         # Colored page with a small amount of dark content
-        img = Image.new(
-            "RGB", (400, 400), color=(220, 150, 130)
-        )
+        img = Image.new("RGB", (400, 400), color=(220, 150, 130))
         draw = ImageDraw.Draw(img)
         # Holes on right edge
-        draw.ellipse(
-            (360, 40, 390, 70), fill=(0, 0, 0)
-        )
-        draw.ellipse(
-            (360, 320, 390, 350), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 40, 390, 70), fill=(0, 0, 0))
+        draw.ellipse((360, 320, 390, 350), fill=(0, 0, 0))
         # Small dark content (will register as foreground)
-        draw.rectangle(
-            (50, 150, 120, 200), fill=(0, 0, 0)
-        )
+        draw.rectangle((50, 150, 120, 200), fill=(0, 0, 0))
 
         strategy = EdgeHolesRegisterStrategy(
             # Permissive blank gate so page passes
@@ -201,17 +165,11 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_white_two_spread_holes_is_register(self):
         """White paper with 2 vertically spread holes on right -> register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(250, 250, 250)
-        )
+        img = Image.new("RGB", (400, 400), color=(250, 250, 250))
         draw = ImageDraw.Draw(img)
         # Two holes spread vertically (top and bottom)
-        draw.ellipse(
-            (360, 30, 390, 60), fill=(0, 0, 0)
-        )
-        draw.ellipse(
-            (360, 330, 390, 360), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 30, 390, 60), fill=(0, 0, 0))
+        draw.ellipse((360, 330, 390, 360), fill=(0, 0, 0))
 
         strategy = EdgeHolesRegisterStrategy()
         result = await strategy.detect(_image_bytes(img))
@@ -220,17 +178,11 @@ class TestEdgeHolesRegisterStrategyDetect:
 
     async def test_white_clustered_holes_not_register(self):
         """White paper, 2 holes clustered together -> NOT register."""
-        img = Image.new(
-            "RGB", (400, 400), color=(250, 250, 250)
-        )
+        img = Image.new("RGB", (400, 400), color=(250, 250, 250))
         draw = ImageDraw.Draw(img)
         # Two holes clustered close together (artifacts)
-        draw.ellipse(
-            (360, 180, 390, 210), fill=(0, 0, 0)
-        )
-        draw.ellipse(
-            (360, 215, 390, 245), fill=(0, 0, 0)
-        )
+        draw.ellipse((360, 180, 390, 210), fill=(0, 0, 0))
+        draw.ellipse((360, 215, 390, 245), fill=(0, 0, 0))
 
         strategy = EdgeHolesRegisterStrategy()
         result = await strategy.detect(_image_bytes(img))

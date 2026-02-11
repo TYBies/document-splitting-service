@@ -1,0 +1,9 @@
+{
+  "MD013": {
+    "line_length": 200
+  },
+  "MD029": {
+    "style": "ordered"
+  },
+  "MD040": false
+}

@@ -96,9 +96,7 @@ class BatchProcessor:
             try:
                 await self._scan_and_process()
                 if self.active_jobs:
-                    logger.info(
-                        f"Waiting for {len(self.active_jobs)} active jobs to complete..."
-                    )
+                    logger.info(f"Waiting for {len(self.active_jobs)} active jobs to complete...")
                     await asyncio.gather(*self.active_jobs.values(), return_exceptions=True)
             except Exception as e:
                 logger.error(f"Batch processor error: {e}", exc_info=True)
@@ -274,9 +272,7 @@ class BatchProcessor:
                 logger.warning(f"Batch {batch_id}: No non-bottom .tif files found, skipping")
                 return None
 
-            logger.info(
-                f"Batch {batch_id}: Found {len(tiff_files)} .tif file(s) at {input_dir}"
-            )
+            logger.info(f"Batch {batch_id}: Found {len(tiff_files)} .tif file(s) at {input_dir}")
 
             return BatchJob(
                 batch_id=batch_id,

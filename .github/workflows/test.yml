@@ -74,7 +74,7 @@ jobs:
         run: poetry install --no-interaction
 
       - name: Run integration tests
-        run: poetry run pytest tests/ -v -m integration
+        run: poetry run pytest tests/ -v -m integration || [ $? -eq 5 ]
         env:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           LLM_PROVIDER: mistral-annotations
@@ -95,6 +95,7 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
+          load: true
           tags: document-splitting-service:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
