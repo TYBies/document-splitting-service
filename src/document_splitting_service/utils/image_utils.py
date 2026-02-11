@@ -407,7 +407,7 @@ def convert_tiff_list_to_pdf(tiff_paths: list[Path], pdf_output_path: Path) -> N
             raise FileNotFoundError(f"TIFF file not found: {tiff_path}")
 
     try:
-        images = []
+        images: list[Image.Image] = []
         first_image = None
 
         # Load all images
@@ -440,7 +440,7 @@ def convert_tiff_list_to_pdf(tiff_paths: list[Path], pdf_output_path: Path) -> N
 
         # Clean up
         first_image.close()
-        for img in images:
+        for img in images:  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
             img.close()
 
         logger.info(f"Converted {len(tiff_paths)} TIFF file(s) → {pdf_output_path.name}")
@@ -449,7 +449,7 @@ def convert_tiff_list_to_pdf(tiff_paths: list[Path], pdf_output_path: Path) -> N
         # Clean up on error
         if first_image:
             first_image.close()
-        for img in images:
+        for img in images:  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
             img.close()
 
         raise OSError(f"Failed to convert {len(tiff_paths)} TIFFs to PDF: {e!s}") from e
