@@ -306,6 +306,20 @@ class SplittingConfig(BaseSettings):
         description="Dimension threshold (aspect ratio for landscape)",
         alias="STRATEGY_DIMENSION_THRESHOLD",
     )
+    strategy_dimension_a4_width_mm: float = Field(
+        default=210.0,
+        ge=100.0,
+        le=500.0,
+        description="Standard A4 page width in mm for wider-than-A4 detection",
+        alias="STRATEGY_DIMENSION_A4_WIDTH_MM",
+    )
+    strategy_dimension_width_tolerance_mm: float = Field(
+        default=5.0,
+        ge=0.0,
+        le=50.0,
+        description="Tolerance in mm above A4 width before flagging as wider-than-A4",
+        alias="STRATEGY_DIMENSION_WIDTH_TOLERANCE_MM",
+    )
 
     # Document Assembly Agent
     agent_assembly_enabled: bool = Field(

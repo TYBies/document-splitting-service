@@ -240,10 +240,14 @@ def get_register_agent(
             DimensionRegisterStrategy(
                 threshold=config.strategy_dimension_threshold,
                 content_veto_ratio=config.strategy_dimension_content_veto_ratio,
+                a4_width_mm=config.strategy_dimension_a4_width_mm,
+                width_tolerance_mm=config.strategy_dimension_width_tolerance_mm,
             )
         )
         logger.debug(
-            f"Enabled dimension register strategy (threshold={config.strategy_dimension_threshold})"
+            f"Enabled dimension register strategy (threshold={config.strategy_dimension_threshold}, "
+            f"a4_width={config.strategy_dimension_a4_width_mm}mm, "
+            f"tolerance={config.strategy_dimension_width_tolerance_mm}mm)"
         )
 
     # Blank page strategy (pixel density)
