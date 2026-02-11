@@ -6,13 +6,18 @@ have very few or zero words, while content pages have many.
 Uses Tesseract OCR via pytesseract.
 
 Performance optimization: A fast foreground pixel pre-filter (~5ms) skips
-Tesseract OCR (~300ms) on content-heavy pages. This typically reduces
-Tesseract calls from ~270 to ~30-50 per batch, cutting processing time
-from ~14 minutes to ~2-3 minutes.
+Tesseract OCR (~300ms) on content-heavy pages. Pages with >8% dark pixels
+(< 100 grayscale) are classified as content pages immediately. This
+typically skips ~85% of pages, keeping total OCR time under 15 seconds
+for a 270-page batch.
+
+Keyword detection: Pages containing "Trennblatt" are automatically
+classified as registers with confidence 0.99 regardless of word count.
 """
 
 import asyncio
 import logging
+import re
 from io import BytesIO
 
 import numpy as np
@@ -34,6 +39,9 @@ _WORD_CONFIDENCE_MAP: list[tuple[int, float]] = [
     (15, 0.30),  # 11-15 words: unlikely register
     # 16+ words: confidence = 0.0 (not a register)
 ]
+
+# Keyword that definitively identifies a register page
+_TRENNBLATT_PATTERN = re.compile(r"trennblatt", re.IGNORECASE)
 
 
 def _word_count_to_confidence(word_count: int) -> float:
@@ -63,18 +71,20 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
     Algorithm:
     1. Quick foreground pixel check (~5ms): skip OCR if page has >8% dark pixels
     2. Run Tesseract OCR on the page image (async via executor)
-    3. Filter words by confidence >= min_confidence
-    4. Count high-confidence words
-    5. Map word count to register confidence using _WORD_CONFIDENCE_MAP
-    6. Return RegisterResult
+    3. Check for "Trennblatt" keyword → automatic register (confidence 0.99)
+    4. Filter words by confidence >= min_confidence
+    5. Count high-confidence words
+    6. Map word count to register confidence using _WORD_CONFIDENCE_MAP
+    7. Return RegisterResult
 
     Cost: FREE (Tesseract is local, no LLM)
     Performance: ~5ms for content pages (pre-filter), ~200-500ms for sparse pages (OCR)
 
     Weight: 2.0 (dominant in weighted combination)
-    With dimension(0.3) + edge_holes(0.5) + ocr_sparsity(2.0), total=2.8:
-    - Register with 0 words: 0.95*2.0/2.8 = 0.679 > 0.5 (detected alone)
-    - Content page with visual FP: diluted to 0.204 < 0.5 (suppressed)
+    With dimension(2.0) + edge_holes(0.5) + ocr_sparsity(2.0), total=4.5:
+    - Register with 0 words: 0.95*2.0/4.5 = 0.422 (needs dimension or edge_holes)
+    - OCR alone (no dim/edge): 0.95*2.0/2.5 = 0.76 > 0.5 (detected)
+    - Content page with visual FP: diluted below 0.5 (suppressed)
     """
 
     def __init__(
@@ -110,54 +120,63 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         """Synchronous OCR detection (runs in thread pool)."""
         img = Image.open(BytesIO(image))
 
-        # ---- Two-tier foreground pre-filter (~5-10ms) ----
-        # Check color saturation BEFORE converting to grayscale.
-        # Colored register tabs (orange, green, blue) have high saturation.
+        # ---- Compute saturation before converting to grayscale ----
+        # Colored register tabs (any color) have high saturation.
+        # Content pages (black text on white) have low saturation.
         mean_saturation = 0.0
         if img.mode in ("RGB", "RGBA"):
             sat_channel = np.array(img.convert("HSV"))[:, :, 1]
             mean_saturation = float(np.mean(sat_channel))
 
         if img.mode != "L":
-            img = img.convert("L")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
+            img_gray = img.convert("L")
+        else:
+            img_gray = img
 
-        pixels = np.array(img)
+        pixels = np.array(img_gray)
 
-        # Tier 1 (strict): truly dark pixels (< 100).
-        # Black text on white reliably detected. Colored backgrounds
-        # (orange≈166, green≈120 in grayscale) stay above 100.
+        # ---- Tier 1 foreground pre-filter (~5ms) ----
+        # Count truly dark pixels (< 100 grayscale).
+        # Black text on white paper is reliably detected here.
+        # Saturation guard: colored pages (sat >= 20) are protected —
+        # dark-colored register backgrounds (blue, red, dark green) have
+        # pixels < 100 in grayscale but high saturation.
         foreground_ratio = float(np.mean(pixels < 100))
-        if foreground_ratio > self.foreground_skip_ratio:
+        if foreground_ratio > self.foreground_skip_ratio and mean_saturation < 20.0:
             logger.debug(
-                f"OCR pre-filter (strict): foreground={foreground_ratio:.3f} "
-                f"> {self.foreground_skip_ratio} — skipping Tesseract (content page)"
+                f"OCR pre-filter (tier 1): foreground={foreground_ratio:.3f} "
+                f"> {self.foreground_skip_ratio}, saturation={mean_saturation:.1f} "
+                f"— skipping Tesseract (content page)"
             )
             return RegisterResult(
                 is_register=False,
                 confidence=0.0,
                 reasoning=(
                     f"OCR pre-filter: foreground ratio {foreground_ratio:.3f} "
-                    f"exceeds {self.foreground_skip_ratio} — content page, OCR skipped."
+                    f"exceeds {self.foreground_skip_ratio}, "
+                    f"saturation={mean_saturation:.1f} — content page, OCR skipped."
                 ),
                 detection_method="ocr_sparsity",
                 metadata={
                     "foreground_ratio": round(foreground_ratio, 4),
                     "foreground_skip_ratio": self.foreground_skip_ratio,
+                    "mean_saturation": round(mean_saturation, 1),
                     "ocr_skipped": True,
                     "prefilter_tier": "strict",
                 },
             )
 
-        # Tier 2 (relaxed): lighter pixels (< 180) catch gray text, images.
-        # Guard: only skip if page has LOW color saturation (< 20).
-        # Colored register backgrounds have HIGH saturation → protected.
+        # ---- Tier 2 relaxed pre-filter ----
+        # Catches gray text / light images (pixel values 100-180) that
+        # tier 1 misses. Only applied to low-saturation pages — colored
+        # register backgrounds are protected.
         if mean_saturation < 20.0:
             foreground_relaxed = float(np.mean(pixels < 180))
             if foreground_relaxed > self.foreground_skip_ratio:
                 logger.debug(
-                    f"OCR pre-filter (relaxed): foreground={foreground_relaxed:.3f} "
+                    f"OCR pre-filter (tier 2): foreground={foreground_relaxed:.3f} "
                     f"> {self.foreground_skip_ratio}, saturation={mean_saturation:.1f} "
-                    f"— skipping Tesseract (content page, no colored background)"
+                    f"— skipping Tesseract (content page, gray text)"
                 )
                 return RegisterResult(
                     is_register=False,
@@ -178,13 +197,13 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                 )
 
         logger.debug(
-            f"OCR pre-filter: foreground_strict={foreground_ratio:.3f}, "
+            f"OCR pre-filter: foreground={foreground_ratio:.3f}, "
             f"saturation={mean_saturation:.1f} — running Tesseract"
         )
 
         custom_config = f"--psm {self.psm} --oem 1"
         data = pytesseract.image_to_data(
-            img,
+            img_gray,
             lang=self.lang,
             config=custom_config,
             output_type=pytesseract.Output.DICT,
@@ -201,6 +220,37 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
             all_words.append({"text": text_stripped, "conf": conf})
             if conf >= self.min_confidence:
                 high_conf_words.append({"text": text_stripped, "conf": conf})
+
+        # ---- Trennblatt keyword detection ----
+        # Any page containing "Trennblatt" is definitively a register.
+        # Check all detected words (including low-confidence) for robustness.
+        all_text = " ".join(w["text"] for w in all_words)
+        has_trennblatt = bool(_TRENNBLATT_PATTERN.search(all_text))
+
+        if has_trennblatt:
+            word_list = ", ".join(w["text"] for w in high_conf_words[:5])
+            return RegisterResult(
+                is_register=True,
+                confidence=0.99,
+                reasoning=(
+                    f"OCR keyword: 'Trennblatt' detected in page text. "
+                    f"Automatic register classification. "
+                    f"Words: [{word_list}]."
+                ),
+                detection_method="ocr_sparsity",
+                metadata={
+                    "word_count": len(high_conf_words),
+                    "all_word_count": len(all_words),
+                    "high_conf_words": high_conf_words[:10],
+                    "min_confidence": self.min_confidence,
+                    "lang": self.lang,
+                    "psm": self.psm,
+                    "max_words": self.max_words,
+                    "foreground_ratio": round(foreground_ratio, 4),
+                    "ocr_skipped": False,
+                    "has_trennblatt": True,
+                },
+            )
 
         word_count = len(high_conf_words)
         # max_words is the hard cutoff: pages with more words are NOT registers
@@ -240,6 +290,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                 "max_words": self.max_words,
                 "foreground_ratio": round(foreground_ratio, 4),
                 "ocr_skipped": False,
+                "has_trennblatt": False,
             },
         )
 

@@ -214,8 +214,11 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
                 content_vetoed = True
 
             if is_register:
+                # >4 holes is a definitive binder-hole signal
+                if hole_count > 4:
+                    confidence = 0.95
                 # Left-side holes (canonical binder position) get a slight boost
-                if hole_side == "left":
+                elif hole_side == "left":
                     confidence = 0.80 if is_colored_paper else 0.65
                 else:
                     confidence = 0.75 if is_colored_paper else 0.60
