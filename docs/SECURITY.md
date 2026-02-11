@@ -43,7 +43,7 @@ poetry run pre-commit run --all-files
 
 ```python
 # BAD
-api_key = "sk-1234567890abcdef"  # NEVER DO THIS!
+api_key = "sk-1234567890abcdef"  # NEVER DO THIS!  # pragma: allowlist secret
 ```
 
 ✅ **ALWAYS** use environment variables:
