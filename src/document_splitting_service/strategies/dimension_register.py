@@ -121,8 +121,7 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
             physical_width_mm = self._get_physical_width_mm(img)
             width_threshold_mm = self.a4_width_mm + self.width_tolerance_mm
             is_wider_than_a4 = (
-                physical_width_mm is not None
-                and physical_width_mm > width_threshold_mm
+                physical_width_mm is not None and physical_width_mm > width_threshold_mm
             )
 
             is_register = is_landscape or is_wider_than_a4
@@ -170,7 +169,9 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
 
             width_info = ""
             if physical_width_mm is not None:
-                width_info = f" Physical width: {physical_width_mm:.1f}mm (A4={self.a4_width_mm}mm)."
+                width_info = (
+                    f" Physical width: {physical_width_mm:.1f}mm (A4={self.a4_width_mm}mm)."
+                )
             else:
                 width_info = " No DPI metadata available."
 
@@ -191,7 +192,9 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
                     "threshold": self.threshold,
                     "width": width,
                     "height": height,
-                    "physical_width_mm": round(physical_width_mm, 1) if physical_width_mm is not None else None,
+                    "physical_width_mm": (
+                        round(physical_width_mm, 1) if physical_width_mm is not None else None
+                    ),
                     "a4_width_mm": self.a4_width_mm,
                     "width_tolerance_mm": self.width_tolerance_mm,
                     "is_landscape": is_landscape,

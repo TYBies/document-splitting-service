@@ -69,7 +69,8 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
         self.content_veto_foreground_ratio = content_veto_foreground_ratio
 
     def _detect_holes_in_roi(
-        self, roi: np.ndarray,
+        self,
+        roi: np.ndarray,
     ) -> list[dict]:
         """
         Detect hole/slot components in a margin ROI.
@@ -86,15 +87,11 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
         roi_area = roi.size
         roi_height = roi.shape[0] if roi.shape[0] > 0 else 1
 
-        _, roi_binary = cv2.threshold(
-            roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU
-        )
+        _, roi_binary = cv2.threshold(roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         roi_binary = cv2.morphologyEx(roi_binary, cv2.MORPH_OPEN, kernel, iterations=1)
 
-        num_labels, _, stats, _ = cv2.connectedComponentsWithStats(
-            roi_binary, connectivity=8
-        )
+        num_labels, _, stats, _ = cv2.connectedComponentsWithStats(roi_binary, connectivity=8)
 
         components: list[dict] = []
         for i in range(1, num_labels):
@@ -146,18 +143,14 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
             # Compute foreground ratio (blankness) on center area to avoid edge holes
             margin_x = int(width * self.blank_margin_ratio)
             margin_y = int(height * self.blank_margin_ratio)
-            center = img_gray[margin_y: height - margin_y, margin_x: width - margin_x]
+            center = img_gray[margin_y : height - margin_y, margin_x : width - margin_x]
             if center.size == 0:
                 center = img_gray
 
-            _, binary_center = cv2.threshold(
-                center, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
-            )
+            _, binary_center = cv2.threshold(center, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
             foreground_pixels = int(np.count_nonzero(binary_center == 0))
             total_pixels = int(binary_center.size)
-            foreground_ratio = (
-                foreground_pixels / total_pixels if total_pixels > 0 else 0.0
-            )
+            foreground_ratio = foreground_pixels / total_pixels if total_pixels > 0 else 0.0
             uniform_stddev = float(np.std(center)) if center.size > 0 else 0.0
             mean_brightness = float(np.mean(center)) if center.size > 0 else 255.0
 
@@ -165,23 +158,22 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
             avg_saturation = 0.0
             if len(img_array.shape) == 3:
                 hsv = cv2.cvtColor(img_array, cv2.COLOR_RGB2HSV)
-                center_hsv = hsv[margin_y: height - margin_y, margin_x: width - margin_x]
+                center_hsv = hsv[margin_y : height - margin_y, margin_x : width - margin_x]
                 if center_hsv.size > 0:
                     avg_saturation = float(np.mean(center_hsv[:, :, 1]))
 
             uniform = uniform_stddev <= self.uniform_stddev_threshold
 
             # Colored paper detection with brightness fallback for pale registers
-            is_colored_paper = (
-                avg_saturation >= self.min_color_saturation
-                or (uniform and avg_saturation >= 8.0 and mean_brightness < 230)
+            is_colored_paper = avg_saturation >= self.min_color_saturation or (
+                uniform and avg_saturation >= 8.0 and mean_brightness < 230
             )
 
             # Detect holes on BOTH left and right margins
             margin_px = max(int(width * self.margin_ratio), 1)
 
             roi_left = img_gray[:, :margin_px]
-            roi_right = img_gray[:, width - margin_px:]
+            roi_right = img_gray[:, width - margin_px :]
 
             left_components = self._detect_holes_in_roi(roi_left)
             right_components = self._detect_holes_in_roi(roi_right)
@@ -283,9 +275,7 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
             )
 
     @staticmethod
-    def _holes_vertically_spread(
-        hole_like: list[dict], threshold: float = 0.2
-    ) -> bool:
+    def _holes_vertically_spread(hole_like: list[dict], threshold: float = 0.2) -> bool:
         """Check that hole-like components are vertically distributed, not clustered."""
         if len(hole_like) < 2:
             return True

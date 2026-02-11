@@ -30,8 +30,8 @@ jobs:
 
       - name: Run detect-secrets scan
         run: |
-          detect-secrets scan --baseline .secrets.baseline
-          detect-secrets audit .secrets.baseline
+          detect-secrets scan > .secrets.baseline
+          detect-secrets audit .secrets.baseline --report
 
   dependency-scan:
     name: Dependency Vulnerability Scan

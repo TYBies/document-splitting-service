@@ -271,14 +271,3 @@ class FilesystemStrategy(Protocol):
         """
         ...
 
-    def join_paths(self, *parts: str) -> str:
-        """
-        Join path components using the filesystem's path rules.
-
-        Args:
-            parts: Path components to join
-
-        Returns:
-            Joined path string
-        """
-        ...

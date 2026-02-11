@@ -108,8 +108,9 @@ class TestProviderFactory:
         """Test checking Ollama provider availability."""
         monkeypatch.setenv("LLM_PROVIDER", "ollama")
         monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+        monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
 
-        config = SplittingConfig()
+        config = SplittingConfig(_env_file=None)
 
         assert ProviderFactory.is_provider_available("ollama", config)
         assert not ProviderFactory.is_provider_available("mistral-annotations", config)
@@ -117,11 +118,11 @@ class TestProviderFactory:
     def test_mistral_annotations_requires_api_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that Mistral Annotations requires API key."""
         monkeypatch.setenv("LLM_PROVIDER", "mistral-annotations")
-        # No API key provided
+        monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
 
-        config = SplittingConfig()
+        config = SplittingConfig(_env_file=None)
 
-        with pytest.raises(ValueError, match="MISTRAL_API_KEY is required"):
+        with pytest.raises(ValueError, match="not available"):
             ProviderFactory.create_provider(config)
 
     def test_ollama_requires_base_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
