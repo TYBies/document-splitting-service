@@ -62,7 +62,7 @@ class FilesystemFactory:
         if filesystem_type not in self._registry:
             available = ", ".join(self._registry.keys())
             raise ValueError(
-                f"Unknown filesystem type: {filesystem_type}. " f"Available types: {available}"
+                f"Unknown filesystem type: {filesystem_type}. Available types: {available}"
             )
 
         filesystem_class = self._registry[filesystem_type]

@@ -7,7 +7,8 @@
 
 ## Overview
 
-Integrated complete filesystem abstraction from smart-automation to support both local and Nextcloud/WebDAV storage backends. This enables document-splitting-service to read documents from the same sources as smart-automation.
+Integrated complete filesystem abstraction from smart-automation to support both local and Nextcloud/WebDAV storage backends.
+This enables document-splitting-service to read documents from the same sources as smart-automation.
 
 ---
 
@@ -100,7 +101,7 @@ from document_splitting_service.filesystem import WebDAVFilesystem
 fs = WebDAVFilesystem(
     base_url="https://nextcloud.example.com/remote.php/dav",
     username="user@example.com",
-    password="app_password",
+    password="app_password",  # pragma: allowlist secret
     webdav_path="/files/Documents"
 )
 
@@ -160,7 +161,7 @@ config = SplittingConfig(
     filesystem_type="webdav",
     webdav_url="https://nextcloud.example.com/remote.php/dav",
     webdav_username="user@example.com",
-    webdav_password="app_password",
+    webdav_password="app_password",  # pragma: allowlist secret
     webdav_path="/files/Documents"
 )
 

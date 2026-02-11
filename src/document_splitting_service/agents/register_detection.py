@@ -78,8 +78,7 @@ class RegisterDetectionAgent:
         valid_methods = ["weighted", "voting", "any", "all"]
         if combination_method not in valid_methods:
             raise ValueError(
-                f"Invalid combination method: {combination_method}. "
-                f"Must be one of: {valid_methods}"
+                f"Invalid combination method: {combination_method}. Must be one of: {valid_methods}"
             )
 
         self.strategies = strategies
@@ -128,7 +127,7 @@ class RegisterDetectionAgent:
         # Filter out exceptions and log them
         valid_pairs: list[tuple[RegisterDetectionStrategy, RegisterResult]] = []
         for strategy, result in zip(self.strategies, results, strict=False):
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error(
                     f"Strategy {strategy.name} failed: {result}",
                     exc_info=result,

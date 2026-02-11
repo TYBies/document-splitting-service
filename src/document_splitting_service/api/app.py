@@ -303,7 +303,7 @@ async def split_documents(
 
             # Handle results and errors
             for i, result in enumerate(batch_results):
-                if isinstance(result, Exception):
+                if isinstance(result, BaseException):
                     logger.error(
                         f"Boundary detection failed for page pair {batch_idx * config.batch_size + i}: {result}"
                     )
@@ -333,30 +333,32 @@ async def split_documents(
 
         # Process in batches
         total_register_batches = (len(register_tasks) + config.batch_size - 1) // config.batch_size
-        for batch_idx, task_batch in enumerate(chunk_list(register_tasks, config.batch_size)):
+        for reg_batch_idx, reg_task_batch in enumerate(
+            chunk_list(register_tasks, config.batch_size)
+        ):
             logger.info(
-                f"Processing register batch {batch_idx + 1}/{total_register_batches} "
-                f"({len(task_batch)} pages)"
+                f"Processing register batch {reg_batch_idx + 1}/{total_register_batches} "
+                f"({len(reg_task_batch)} pages)"
             )
 
-            batch_results = await asyncio.gather(*task_batch, return_exceptions=True)
+            reg_batch_results = await asyncio.gather(*reg_task_batch, return_exceptions=True)
 
-            for i, result in enumerate(batch_results):
-                if isinstance(result, Exception):
+            for i, reg_result in enumerate(reg_batch_results):
+                if isinstance(reg_result, BaseException):
                     logger.error(
-                        f"Register detection failed for page {batch_idx * config.batch_size + i}: {result}"
+                        f"Register detection failed for page {reg_batch_idx * config.batch_size + i}: {reg_result}"
                     )
                     register_results.append(
                         RegisterResult(
                             is_register=False,
                             confidence=0.0,
-                            reasoning=f"Detection failed: {result!s}",
+                            reasoning=f"Detection failed: {reg_result!s}",
                             detection_method="error",
-                            metadata={"error": str(result)},
+                            metadata={"error": str(reg_result)},
                         )
                     )
                 else:
-                    register_results.append(result)
+                    register_results.append(reg_result)
 
         register_count = sum(1 for r in register_results if r.is_register)
         logger.info(f"Register detection complete: {register_count} separator pages detected")
@@ -380,11 +382,11 @@ async def split_documents(
 
         documents_info = [
             DocumentInfo(
-                id=doc.id,
+                id=doc.id or "",
                 page_count=doc.page_count,
                 confidence=doc.confidence,
                 has_register=doc.has_register,
-                pages=[page.path.name for page in doc.pages],
+                pages=[page.path.name if page.path else "" for page in doc.pages],
             )
             for doc in split_result.documents
         ]
@@ -531,7 +533,7 @@ async def split_documents_by_registers(
             batch_results = await asyncio.gather(*task_batch, return_exceptions=True)
 
             for i, result in enumerate(batch_results):
-                if isinstance(result, Exception):
+                if isinstance(result, BaseException):
                     logger.error(
                         f"Register detection failed for page {batch_idx * config.batch_size + i}: {result}"
                     )

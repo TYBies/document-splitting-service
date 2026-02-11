@@ -354,4 +354,7 @@ class TestDimensionWidthDetection:
         assert result_300.metadata["is_wider_than_a4"] is True
         assert result_600.metadata["is_wider_than_a4"] is True
         # Physical widths should be approximately equal
-        assert abs(result_300.metadata["physical_width_mm"] - result_600.metadata["physical_width_mm"]) < 1.0
+        assert (
+            abs(result_300.metadata["physical_width_mm"] - result_600.metadata["physical_width_mm"])
+            < 1.0
+        )

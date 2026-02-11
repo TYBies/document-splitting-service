@@ -1,0 +1,43 @@
+name: Branch Protection
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-source-branch:
+    name: Validate Source Branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check if PR is from develop or hotfix
+        run: |
+          SOURCE_BRANCH="${{ github.head_ref }}"
+          echo "Source branch: $SOURCE_BRANCH"
+
+          # Allow PRs from develop or hotfix/* branches only
+          if [[ "$SOURCE_BRANCH" == "develop" || "$SOURCE_BRANCH" == hotfix/* ]]; then
+            echo "✓ Valid source branch for main: $SOURCE_BRANCH"
+            exit 0
+          else
+            echo "✗ Invalid source branch: $SOURCE_BRANCH"
+            echo ""
+            echo "Branch Protection Rules:"
+            echo "  - Only 'develop' or 'hotfix/*' branches can merge to main"
+            echo "  - Feature branches should merge to 'develop' first"
+            echo ""
+            echo "Current workflow:"
+            echo "  feature/* → develop → main"
+            echo "  hotfix/*  → main"
+            exit 1
+          fi
+
+  all-checks-passed:
+    name: All Branch Protection Checks Passed
+    runs-on: ubuntu-latest
+    needs: [check-source-branch]
+    if: success()
+    steps:
+      - name: Summary
+        run: |
+          echo "✓ All branch protection checks passed"
+          echo "✓ Source branch is valid for merging to main"

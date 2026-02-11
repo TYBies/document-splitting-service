@@ -64,7 +64,8 @@ class TestProviderRegistry:
         assert ProviderFactory._registry["ollama"] == MockProvider
 
         # Restore original
-        ProviderFactory.register("ollama", original_class)
+        if original_class is not None:
+            ProviderFactory.register("ollama", original_class)
 
     def test_registry_case_insensitive(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that provider names are case-insensitive."""

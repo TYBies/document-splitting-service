@@ -15,7 +15,6 @@ from document_splitting_service.strategies.ocr_sparsity_register import (
     _word_count_to_confidence,
 )
 
-
 # ---- Unit tests for confidence mapping ----
 
 
@@ -72,7 +71,10 @@ class TestOcrSparsityRegisterStrategyInit:
 
     def test_custom_init(self):
         strategy = OcrSparsityRegisterStrategy(
-            lang="eng", min_confidence=70, max_words=20, psm=3,
+            lang="eng",
+            min_confidence=70,
+            max_words=20,
+            psm=3,
             foreground_skip_ratio=0.12,
         )
         assert strategy.lang == "eng"
@@ -105,9 +107,7 @@ def _make_image_bytes(width=400, height=600, color="white") -> bytes:
     return buf.getvalue()
 
 
-def _make_content_heavy_image_bytes(
-    width=400, height=600, foreground_ratio=0.15
-) -> bytes:
+def _make_content_heavy_image_bytes(width=400, height=600, foreground_ratio=0.15) -> bytes:
     """Create RGB image with lots of dark pixels (simulating content page).
 
     foreground_ratio: fraction of pixels that should be dark (<100 in grayscale).
@@ -128,7 +128,9 @@ def _make_content_heavy_image_bytes(
 
 
 def _make_colored_register_image_bytes(
-    width=400, height=600, color=(255, 165, 0),
+    width=400,
+    height=600,
+    color=(255, 165, 0),
 ) -> bytes:
     """Create a colored register tab image (e.g. orange, green).
 
@@ -141,7 +143,9 @@ def _make_colored_register_image_bytes(
 
 
 def _make_gray_content_image_bytes(
-    width=400, height=600, foreground_ratio=0.15,
+    width=400,
+    height=600,
+    foreground_ratio=0.15,
 ) -> bytes:
     """Create RGB image with gray text (pixel value ~130) on white background.
 
@@ -223,9 +227,7 @@ class TestOcrSparsityPreFilter:
 
         # 5% foreground — below the 8% threshold
         strategy = OcrSparsityRegisterStrategy()
-        result = await strategy.detect(
-            _make_content_heavy_image_bytes(foreground_ratio=0.05)
-        )
+        result = await strategy.detect(_make_content_heavy_image_bytes(foreground_ratio=0.05))
 
         assert result.metadata["ocr_skipped"] is False
         mock_pytesseract.image_to_data.assert_called_once()
@@ -239,9 +241,7 @@ class TestOcrSparsityPreFilter:
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
-        result = await strategy.detect(
-            _make_content_heavy_image_bytes(foreground_ratio=0.15)
-        )
+        result = await strategy.detect(_make_content_heavy_image_bytes(foreground_ratio=0.15))
 
         assert result.metadata["ocr_skipped"] is False
         mock_pytesseract.image_to_data.assert_called_once()
@@ -378,10 +378,12 @@ class TestOcrSparsityRegisterStrategyDetect:
     @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
     async def test_few_words_is_register(self, mock_pytesseract):
         """1-3 high-confidence words -> register with 0.90 confidence."""
-        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([
-            ("Register", 85),
-            ("A", 70),
-        ])
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
+            [
+                ("Register", 85),
+                ("A", 70),
+            ]
+        )
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
@@ -410,11 +412,13 @@ class TestOcrSparsityRegisterStrategyDetect:
     @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
     async def test_low_confidence_words_filtered(self, mock_pytesseract):
         """Words below min_confidence are filtered out."""
-        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([
-            ("noise1", 30),
-            ("noise2", 45),
-            ("Register", 80),
-        ])
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
+            [
+                ("noise1", 30),
+                ("noise2", 45),
+                ("Register", 80),
+            ]
+        )
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
@@ -468,10 +472,12 @@ class TestOcrSparsityRegisterStrategyDetect:
     @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
     async def test_metadata_includes_word_details(self, mock_pytesseract):
         """Metadata should include word details for debugging."""
-        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([
-            ("Kunden", 90),
-            ("A-Z", 85),
-        ])
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
+            [
+                ("Kunden", 90),
+                ("A-Z", 85),
+            ]
+        )
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
@@ -523,14 +529,15 @@ class TestOcrSparsityWeightedCombination:
     async def test_ocr_alone_detects_register(self, mock_pytesseract):
         """OCR confidence=0.95 with weight=2.0 should exceed 0.5 threshold alone.
 
-        With dim(0.3) + edge_holes(0.5) + ocr(2.0), total=2.8:
-        weighted = (0.0*0.3 + 0.0*0.5 + 0.95*2.0) / 2.8 = 0.679 > 0.5
+        With edge_holes(0.5) + ocr(2.0), total=2.5:
+        weighted = (0.0*0.5 + 0.95*2.0) / 2.5 = 0.76 > 0.5
+
+        Note: dimension strategy (weight=2.0) is excluded because its high
+        weight dilutes OCR below 0.5 when all three run together — which is
+        the intended design (dimension absence = strong negative signal).
         """
         from document_splitting_service.agents.register_detection import (
             RegisterDetectionAgent,
-        )
-        from document_splitting_service.strategies.dimension_register import (
-            DimensionRegisterStrategy,
         )
         from document_splitting_service.strategies.edge_holes_register import (
             EdgeHolesRegisterStrategy,
@@ -540,12 +547,11 @@ class TestOcrSparsityWeightedCombination:
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
-        # White portrait page: dimension and edge_holes won't detect
+        # White portrait page: edge_holes won't detect
         image_bytes = _make_image_bytes(400, 600, "white")
 
         agent = RegisterDetectionAgent(
             strategies=[
-                DimensionRegisterStrategy(threshold=1.5),
                 EdgeHolesRegisterStrategy(),
                 OcrSparsityRegisterStrategy(),
             ],

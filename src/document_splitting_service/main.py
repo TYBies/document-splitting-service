@@ -68,7 +68,7 @@ def main():
         logger.info("Starting FastAPI server...")
         uvicorn.run(
             "document_splitting_service.api.app:app",
-            host="0.0.0.0",
+            host="0.0.0.0",  # nosec B104 - bind all interfaces in container
             port=8000,
             reload=False,  # Set to True for development
             log_level="info",

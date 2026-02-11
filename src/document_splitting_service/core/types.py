@@ -15,7 +15,7 @@ class DocumentPage(BaseModel):
     """Represents a single page in a document."""
 
     page_number: int = Field(..., ge=0, description="Page number (0-indexed)")
-    path: Path = Field(default=None, description="Path to page image file")
+    path: Path | None = Field(default=None, description="Path to page image file")
     # Backward-compatibility: some tests and internal callers pass image bytes
     # directly as `image_data`. Accept it here to avoid breaking callers.
     image_data: bytes | None = Field(default=None, description="Raw image bytes (optional)")
@@ -61,7 +61,7 @@ class Document(BaseModel):
             raise ValueError("Document id required for filename generation")
 
         doc_num = self.id.split("-")[-1]
-        page_paths = "".join([p.path.name for p in self.pages])
+        page_paths = "".join([p.path.name if p.path else "" for p in self.pages])
         hash_value = hashlib.md5(page_paths.encode(), usedforsecurity=False).hexdigest()
         return f"{batch_id}-{doc_num}-{hash_value}.pdf"
 
