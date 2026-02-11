@@ -116,7 +116,7 @@ class BoundaryDetectionAgent:
         # Filter out exceptions and log them
         valid_pairs: list[tuple[BoundaryDetectionStrategy, BoundaryResult]] = []
         for strategy, result in zip(self.strategies, results, strict=False):
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error(
                     f"Strategy {strategy.name} failed: {result}",
                     exc_info=result,

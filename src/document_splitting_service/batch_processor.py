@@ -427,7 +427,7 @@ class BatchProcessor:
             batch_results = await asyncio.gather(*task_batch, return_exceptions=True)
 
             for result in batch_results:
-                if isinstance(result, Exception):
+                if isinstance(result, BaseException):
                     logger.error(f"Register detection failed: {result}")
                     # Create failed result
                     from document_splitting_service.core.types import RegisterResult

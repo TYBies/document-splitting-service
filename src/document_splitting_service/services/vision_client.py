@@ -213,7 +213,7 @@ RESPOND WITH JSON:
 
                 # Extract response text
                 message = response.choices[0].message
-                result_text = message.content
+                result_text = str(message.content) if message.content else ""
 
                 # Parse JSON response
                 try:

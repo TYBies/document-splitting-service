@@ -176,7 +176,7 @@ class ImageProcessor(IImageProcessor):
                 with Image.open(path) as img:
                     # Convert to grayscale if needed
                     if img.mode != "L":
-                        img = img.convert("L")
+                        img = img.convert("L")  # type: ignore[assignment]  # PIL stub
 
                     # Calculate histogram
                     hist = img.histogram()
@@ -208,7 +208,7 @@ class ImageProcessor(IImageProcessor):
                 with Image.open(path) as img:
                     # Convert to grayscale
                     if img.mode != "L":
-                        img = img.convert("L")
+                        img = img.convert("L")  # type: ignore[assignment]  # PIL stub
 
                     # Convert to numpy array
                     img_array = np.array(img)
