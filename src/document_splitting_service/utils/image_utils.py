@@ -41,7 +41,7 @@ def convert_tiff_bytes_to_png_bytes(tiff_bytes: bytes) -> bytes:
         with Image.open(tiff_buffer) as img:
             # Convert to RGB if necessary (Mistral prefers RGB)
             if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
+                img = img.convert("RGB")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
 
             # Save as PNG to buffer
             png_buffer = BytesIO()
@@ -90,7 +90,7 @@ def load_tiff_as_base64(tiff_path: Path) -> str:
         with Image.open(tiff_path) as img:
             # Convert to RGB if necessary
             if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
+                img = img.convert("RGB")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
 
             # Save as PNG for better compatibility
             buffer = BytesIO()
@@ -206,7 +206,7 @@ def is_blank_page(tiff_path: Path, blank_threshold: float = 0.99, white_value: i
         with Image.open(tiff_path) as img:
             # Convert to grayscale
             if img.mode != "L":
-                img = img.convert("L")
+                img = img.convert("L")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
 
             # Convert to numpy array
             img_array = np.array(img)
@@ -218,7 +218,7 @@ def is_blank_page(tiff_path: Path, blank_threshold: float = 0.99, white_value: i
             # Calculate percentage
             white_percentage = white_pixels / total_pixels
 
-            return white_percentage >= blank_threshold
+            return bool(white_percentage >= blank_threshold)
 
     except Exception as e:
         logger.warning(f"Error checking blank page {tiff_path}: {e}")
@@ -371,7 +371,7 @@ def convert_tiff_to_pdf(tiff_path: Path, pdf_output_path: Path) -> None:
         with Image.open(tiff_path) as img:
             # Convert to RGB if necessary (PDF prefers RGB)
             if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
+                img = img.convert("RGB")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
 
             # Create parent directories if needed
             pdf_output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -416,7 +416,7 @@ def convert_tiff_list_to_pdf(tiff_paths: list[Path], pdf_output_path: Path) -> N
 
             # Convert to RGB if necessary
             if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
+                img = img.convert("RGB")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
 
             if first_image is None:
                 first_image = img

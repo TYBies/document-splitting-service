@@ -149,6 +149,7 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
                     register_type = "Landscape + wider-than-A4 register"
                 elif is_wider_than_a4:
                     # Width-only detection: confidence scales with how much wider
+                    assert physical_width_mm is not None  # guarded by is_wider_than_a4
                     extra_mm = physical_width_mm - width_threshold_mm
                     confidence = min(0.90, 0.70 + extra_mm * 0.01)
                     register_type = "Wider-than-A4 register"

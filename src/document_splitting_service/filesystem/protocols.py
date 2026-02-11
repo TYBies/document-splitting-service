@@ -270,4 +270,3 @@ class FilesystemStrategy(Protocol):
             Absolute path
         """
         ...
-

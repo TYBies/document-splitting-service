@@ -119,7 +119,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
             mean_saturation = float(np.mean(sat_channel))
 
         if img.mode != "L":
-            img = img.convert("L")
+            img = img.convert("L")  # type: ignore[assignment]  # PIL stub: ImageFile vs Image
 
         pixels = np.array(img)
 

@@ -115,8 +115,9 @@ class ProviderFactory:
                 f"Provider '{provider_name}' is not available with the current configuration"
             )
 
-        # Instantiate the provider
-        return provider_class(
+        # Instantiate the provider (concrete classes accept these kwargs;
+        # Protocol type doesn't express constructor signatures)
+        return provider_class(  # type: ignore[call-arg]
             config=config,
             max_retries=config.max_retries,
             retry_delay=config.retry_delay,

@@ -21,10 +21,14 @@ from document_splitting_service.providers.factory import ProviderFactory
 from document_splitting_service.strategies import (
     BarcodeRegisterStrategy,
     BlankPageRegisterStrategy,
+    BoundaryDetectionStrategy,
+    BoundaryResult,
     DimensionRegisterStrategy,
     EdgeHolesRegisterStrategy,
     ExampleRegisterStrategy,
     OcrSparsityRegisterStrategy,
+    RegisterDetectionStrategy,
+    RegisterResult,
     VisionBoundaryStrategy,
     VisionRegisterStrategy,
 )
@@ -67,8 +71,6 @@ def get_vision_provider() -> LLMProvider:
         # but returns conservative defaults. This prevents missing secrets
         # from bringing down endpoints that don't actually need LLM calls.
         logger.warning(f"Falling back to NoOp LLM provider: {e}")
-
-        from document_splitting_service.core.types import BoundaryResult
 
         class NoOpProvider:
             async def analyze_document_boundary(self, image_base64: str, context=None):
@@ -128,13 +130,16 @@ def get_boundary_agent(
     # If boundary detection agent disabled, use no-op strategy
     if not config.agent_boundary_detection_enabled:
 
-        class _NoOpBoundaryStrategy:
-            name = "noop"
-            weight = 1.0
+        class _NoOpBoundaryStrategy(BoundaryDetectionStrategy):
+            @property
+            def name(self) -> str:
+                return "noop"
+
+            @property
+            def weight(self) -> float:
+                return 1.0
 
             async def detect(self, current_image, next_image, context=None):
-                from document_splitting_service.core.types import BoundaryResult
-
                 return BoundaryResult(
                     is_boundary=False,
                     confidence=0.0,
@@ -201,14 +206,16 @@ def get_register_agent(
     """
     if not config.agent_register_detection_enabled:
 
-        class _NoOpRegisterStrategy:
-            name = "noop"
-            weight = 1.0
-            requires_llm = False
+        class _NoOpRegisterStrategy(RegisterDetectionStrategy):
+            @property
+            def name(self) -> str:
+                return "noop"
+
+            @property
+            def weight(self) -> float:
+                return 1.0
 
             async def detect(self, image):
-                from document_splitting_service.core.types import RegisterResult
-
                 return RegisterResult(
                     is_register=False,
                     confidence=0.0,

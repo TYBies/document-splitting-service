@@ -128,7 +128,7 @@ class RegisterDetectionAgent:
         # Filter out exceptions and log them
         valid_pairs: list[tuple[RegisterDetectionStrategy, RegisterResult]] = []
         for strategy, result in zip(self.strategies, results, strict=False):
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error(
                     f"Strategy {strategy.name} failed: {result}",
                     exc_info=result,
