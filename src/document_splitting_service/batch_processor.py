@@ -445,13 +445,28 @@ class BatchProcessor:
 
         registers_detected = sum(1 for r in register_results if r.is_register)
 
-        # Build output data
+        # Build output data — exclude page 0000 (Deckblatt / cover page)
         register_infos = []
+        deckblatt_info = None
         for idx, result in enumerate(register_results):
             if result.is_register:
                 filename = files[idx]
                 parts = filename.split("_")
                 page_number = parts[1] if len(parts) > 1 else str(idx)
+
+                # Page 0000 is always the cover page (Deckblatt), not a register
+                if page_number.startswith("0000"):
+                    deckblatt_info = {
+                        "page_number": page_number,
+                        "filename": filename,
+                        "confidence": result.confidence,
+                        "detection_method": result.detection_method,
+                    }
+                    logger.info(
+                        f"Batch {job.batch_id}: Page {page_number} identified as "
+                        f"Deckblatt (cover page), excluding from registers"
+                    )
+                    continue
 
                 register_infos.append(
                     {
@@ -463,6 +478,8 @@ class BatchProcessor:
                     }
                 )
 
+        # Recount after excluding Deckblatt
+        registers_detected = len(register_infos)
         processing_time_ms = int((time.time() - start_time) * 1000)
 
         # Save register detection results to output directory
@@ -470,7 +487,7 @@ class BatchProcessor:
         await self.filesystem.create_directory(output_dir)
 
         output_file = self._build_output_file(output_dir, "register_detection.json")
-        output_data = {
+        output_data: dict = {
             "batch_id": job.batch_id,
             "pages_processed": len(files),
             "registers_detected": registers_detected,
@@ -478,6 +495,8 @@ class BatchProcessor:
             "timestamp": datetime.now().isoformat(),
             "registers": register_infos,
         }
+        if deckblatt_info:
+            output_data["deckblatt"] = deckblatt_info
         await self.filesystem.write_text(output_file, json.dumps(output_data, indent=2))
         logger.info(f"Batch {job.batch_id}: Saved register detection results to {output_file}")
 

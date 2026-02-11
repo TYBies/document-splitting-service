@@ -276,6 +276,38 @@ class TestEdgeHolesRegisterStrategyDetect:
 
         assert result.metadata["is_colored_paper"] is False
 
+    # --- >4 holes confidence boost ---
+
+    async def test_many_holes_high_confidence(self):
+        """Page with >4 holes should get confidence 0.95 (definitive binder signal)."""
+        img = Image.new("RGB", (400, 600), color=(230, 220, 200))
+        draw = ImageDraw.Draw(img)
+        # 5 punch holes on left edge, evenly spread
+        for y in [60, 160, 260, 360, 460]:
+            draw.ellipse((10, y, 40, y + 30), fill=(0, 0, 0))
+
+        strategy = EdgeHolesRegisterStrategy()
+        result = await strategy.detect(_image_bytes(img))
+
+        assert result.is_register is True
+        assert result.confidence == 0.95
+        assert result.metadata["hole_count"] >= 5
+
+    async def test_four_holes_normal_confidence(self):
+        """Page with exactly 4 holes should use normal confidence (not 0.95)."""
+        img = Image.new("RGB", (400, 600), color=(230, 220, 200))
+        draw = ImageDraw.Draw(img)
+        # 4 punch holes on left edge
+        for y in [60, 200, 340, 480]:
+            draw.ellipse((10, y, 40, y + 30), fill=(0, 0, 0))
+
+        strategy = EdgeHolesRegisterStrategy()
+        result = await strategy.detect(_image_bytes(img))
+
+        assert result.is_register is True
+        # 4 holes: NOT > 4, so normal confidence applies
+        assert result.confidence < 0.95
+
     # --- Error handling ---
 
     async def test_invalid_image_returns_error_result(self):
