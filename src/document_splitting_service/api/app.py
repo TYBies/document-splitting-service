@@ -45,6 +45,7 @@ from document_splitting_service.strategies.base import BoundaryResult, RegisterR
 from document_splitting_service.utils.batch_utils import chunk_list
 from document_splitting_service.utils.image_utils import (
     convert_tiff_bytes_to_png_bytes,
+    filter_bottom_tiff_files,
 )
 
 logger = logging.getLogger(__name__)
@@ -238,6 +239,9 @@ async def split_documents(
         # 1. List files from filesystem
         logger.info(f"Listing files from {request.input_path} with pattern {request.pattern}")
         files = await filesystem.list_directory(request.input_path, pattern=request.pattern)
+        files, removed = filter_bottom_tiff_files(files)
+        if removed:
+            logger.info(f"Filtered {removed} bottom .tif file(s) from input list")
 
         if not files:
             raise HTTPException(
@@ -473,6 +477,9 @@ async def split_documents_by_registers(
 
         logger.info(f"Listing files from {request.input_path} with pattern {request.pattern}")
         files = await filesystem.list_directory(request.input_path, pattern=request.pattern)
+        files, removed = filter_bottom_tiff_files(files)
+        if removed:
+            logger.info(f"Filtered {removed} bottom .tif file(s) from input list")
 
         if not files:
             raise HTTPException(

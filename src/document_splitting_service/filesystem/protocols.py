@@ -247,6 +247,18 @@ class FilesystemStrategy(Protocol):
         """
         ...
 
+    def join_paths(self, *parts: str) -> str:
+        """
+        Join path components.
+
+        Args:
+            *parts: Path components to join
+
+        Returns:
+            Joined path string
+        """
+        ...
+
     def get_absolute_path(self, path: str) -> str:
         """
         Convert relative path to absolute path.
