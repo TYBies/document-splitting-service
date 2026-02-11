@@ -7,7 +7,8 @@
 
 ## Overview
 
-Integrated complete filesystem abstraction from smart-automation to support both local and Nextcloud/WebDAV storage backends. This enables document-splitting-service to read documents from the same sources as smart-automation.
+Integrated complete filesystem abstraction from smart-automation to support both local and Nextcloud/WebDAV storage backends.
+This enables document-splitting-service to read documents from the same sources as smart-automation.
 
 ---
 
