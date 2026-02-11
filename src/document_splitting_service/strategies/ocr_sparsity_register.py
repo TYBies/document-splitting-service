@@ -5,11 +5,11 @@ Detects separator pages by text sparsity: register/divider pages
 have very few or zero words, while content pages have many.
 Uses Tesseract OCR via pytesseract.
 
-Performance optimization: A fast foreground pixel pre-filter (~5ms) skips
-Tesseract OCR (~300ms) on content-heavy pages. Pages with >8% dark pixels
-(< 100 grayscale) are classified as content pages immediately. This
-typically skips ~85% of pages, keeping total OCR time under 15 seconds
-for a 270-page batch.
+Performance optimization: A two-tier foreground pixel pre-filter (~5ms)
+skips Tesseract OCR (~300ms) on content-heavy pages. The saturation
+threshold is orientation-adaptive: portrait pages use 50 (tolerates scan
+tint), landscape/square pages use 20 (protects colored register tabs).
+This typically skips ~85-90% of pages.
 
 Keyword detection: Pages containing "Trennblatt" are automatically
 classified as registers with confidence 0.99 regardless of word count.
@@ -120,6 +120,16 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         """Synchronous OCR detection (runs in thread pool)."""
         img = Image.open(BytesIO(image))
 
+        # ---- Orientation-adaptive saturation threshold ----
+        # Portrait content pages often have scan tint (sat 20-40) that would
+        # bypass the strict saturation guard. Use relaxed threshold (50) for
+        # portrait since portrait registers are either sparse (fg < 8%) or
+        # deeply colored (sat > 50). Landscape/square pages keep strict
+        # threshold (20) to protect colored register tabs.
+        img_w, img_h = img.size
+        is_portrait = img_h > img_w
+        sat_threshold = 50.0 if is_portrait else 20.0
+
         # ---- Compute saturation before converting to grayscale ----
         # Colored register tabs (any color) have high saturation.
         # Content pages (black text on white) have low saturation.
@@ -138,11 +148,12 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         # ---- Tier 1 foreground pre-filter (~5ms) ----
         # Count truly dark pixels (< 100 grayscale).
         # Black text on white paper is reliably detected here.
-        # Saturation guard: colored pages (sat >= 20) are protected —
+        # Saturation guard: colored pages (sat >= threshold) are protected —
         # dark-colored register backgrounds (blue, red, dark green) have
         # pixels < 100 in grayscale but high saturation.
+        # Threshold is orientation-adaptive: portrait=50, landscape=20.
         foreground_ratio = float(np.mean(pixels < 100))
-        if foreground_ratio > self.foreground_skip_ratio and mean_saturation < 20.0:
+        if foreground_ratio > self.foreground_skip_ratio and mean_saturation < sat_threshold:
             logger.debug(
                 f"OCR pre-filter (tier 1): foreground={foreground_ratio:.3f} "
                 f"> {self.foreground_skip_ratio}, saturation={mean_saturation:.1f} "
@@ -161,6 +172,8 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                     "foreground_ratio": round(foreground_ratio, 4),
                     "foreground_skip_ratio": self.foreground_skip_ratio,
                     "mean_saturation": round(mean_saturation, 1),
+                    "sat_threshold": sat_threshold,
+                    "is_portrait": is_portrait,
                     "ocr_skipped": True,
                     "prefilter_tier": "strict",
                 },
@@ -170,7 +183,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         # Catches gray text / light images (pixel values 100-180) that
         # tier 1 misses. Only applied to low-saturation pages — colored
         # register backgrounds are protected.
-        if mean_saturation < 20.0:
+        if mean_saturation < sat_threshold:
             foreground_relaxed = float(np.mean(pixels < 180))
             if foreground_relaxed > self.foreground_skip_ratio:
                 logger.debug(
@@ -191,6 +204,8 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                         "foreground_ratio": round(foreground_relaxed, 4),
                         "foreground_skip_ratio": self.foreground_skip_ratio,
                         "mean_saturation": round(mean_saturation, 1),
+                        "sat_threshold": sat_threshold,
+                        "is_portrait": is_portrait,
                         "ocr_skipped": True,
                         "prefilter_tier": "relaxed",
                     },
@@ -247,6 +262,8 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                     "psm": self.psm,
                     "max_words": self.max_words,
                     "foreground_ratio": round(foreground_ratio, 4),
+                    "sat_threshold": sat_threshold,
+                    "is_portrait": is_portrait,
                     "ocr_skipped": False,
                     "has_trennblatt": True,
                 },
@@ -289,6 +306,8 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                 "psm": self.psm,
                 "max_words": self.max_words,
                 "foreground_ratio": round(foreground_ratio, 4),
+                "sat_threshold": sat_threshold,
+                "is_portrait": is_portrait,
                 "ocr_skipped": False,
                 "has_trennblatt": False,
             },

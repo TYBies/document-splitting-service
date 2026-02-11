@@ -345,6 +345,63 @@ class TestOcrSparsityPreFilter:
         assert result.metadata["ocr_skipped"] is False
         mock_pytesseract.image_to_data.assert_called_once()
 
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_portrait_scan_tinted_content_skipped(self, mock_pytesseract):
+        """Portrait page with scan tint (sat ~25) and text is skipped.
+
+        Scan-tinted pages have saturation 20-40 which bypasses the strict
+        threshold (20) but is caught by the portrait-adaptive threshold (50).
+        This is the key speed optimization for typical scanned documents.
+        """
+        rng = np.random.RandomState(42)
+        # Warm off-white background (sat ~31 per pixel)
+        pixels = np.full((600, 400, 3), [245, 235, 215], dtype=np.uint8)
+        # Add 15% dark text pixels (low saturation)
+        n_dark = int(600 * 400 * 0.15)
+        dark_indices = rng.choice(600 * 400, size=n_dark, replace=False)
+        for ch in range(3):
+            pixels.reshape(-1, 3)[dark_indices, ch] = 50
+        img = Image.fromarray(pixels, mode="RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(buf.getvalue())
+
+        assert result.metadata["ocr_skipped"] is True
+        assert result.metadata["is_portrait"] is True
+        mock_pytesseract.image_to_data.assert_not_called()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_landscape_scan_tinted_not_skipped(self, mock_pytesseract):
+        """Landscape page with scan tint (sat ~25) is NOT skipped — strict threshold.
+
+        Landscape pages use the strict saturation threshold (20) to protect
+        colored register tabs. A scan-tinted landscape page with sat > 20
+        reaches Tesseract, which helps suppress dimension strategy false positives.
+        """
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        rng = np.random.RandomState(42)
+        # Landscape warm off-white with 15% text
+        pixels = np.full((400, 600, 3), [245, 235, 215], dtype=np.uint8)
+        n_dark = int(400 * 600 * 0.15)
+        dark_indices = rng.choice(400 * 600, size=n_dark, replace=False)
+        for ch in range(3):
+            pixels.reshape(-1, 3)[dark_indices, ch] = 50
+        img = Image.fromarray(pixels, mode="RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(buf.getvalue())
+
+        assert result.metadata["ocr_skipped"] is False
+        assert result.metadata["is_portrait"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
+
 
 # ---- max_words cutoff tests ----
 
