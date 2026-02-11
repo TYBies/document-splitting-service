@@ -46,7 +46,7 @@ async def create_test_batch(test_dir: Path, batch_name: str) -> Path:
         logger.info(f"Created test TIFF: {tiff_file.name}")
 
     # Create .lock file to trigger processing
-    lock_file = batch_dir / f"{batch_name}.lock"
+    lock_file = batch_dir / ".lock"
     lock_file.touch()
     logger.info(f"Created .lock file: {lock_file}")
 
@@ -70,6 +70,7 @@ async def test_batch_processor() -> None:
         # Configure batch processor to use test directory
         config = SplittingConfig()
         config.local_input_dir = str(test_dir)
+        config.local_output_dir = str(test_dir / "output")
 
         processor = BatchProcessor(config)
 
@@ -100,9 +101,9 @@ async def test_batch_processor() -> None:
 
             for batch_dir in [batch1, batch2]:
                 batch_name = batch_dir.name
-                lock_file = batch_dir / f"{batch_name}.lock"
-                fertig_file = batch_dir / f"{batch_name}.fertig"
-                error_file = batch_dir / f"{batch_name}.error"
+                lock_file = batch_dir / ".lock"
+                fertig_file = batch_dir / ".fertig"
+                error_file = batch_dir / ".error"
 
                 logger.info(f"\nBatch: {batch_name}")
                 logger.info(f"  .lock exists: {lock_file.exists()}")

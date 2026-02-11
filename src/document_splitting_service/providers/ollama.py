@@ -178,30 +178,37 @@ Respond in JSON format:
         async def _call() -> dict[str, Any]:
             async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
                 response = await client.post(
-                    f"{self.base_url}/api/generate",
+                    f"{self.base_url}/api/chat",
                     json={
                         "model": self.model,
-                        "prompt": self._get_boundary_prompt(context),
-                        "images": [image_base64],
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": self._get_boundary_prompt(context),
+                                "images": [image_base64],
+                            }
+                        ],
                         "format": "json",
                         "stream": False,
                     },
                 )
                 response.raise_for_status()
 
-                # Parse Ollama response
+                # Parse Ollama chat response
                 ollama_result = response.json()
 
-                # Extract the generated response
-                if "response" not in ollama_result:
-                    raise ValueError("Ollama response missing 'response' field")
+                # Extract the generated response from chat format
+                message = ollama_result.get("message", {})
+                response_text = message.get("content", "")
+                if not response_text:
+                    raise ValueError("Ollama response missing 'message.content' field")
 
                 # Parse JSON from response string
                 try:
-                    result = json.loads(ollama_result["response"])
+                    result = json.loads(response_text)
                 except json.JSONDecodeError as e:
                     logger.error(f"Failed to parse Ollama JSON response: {e}")
-                    logger.error(f"Raw response: {ollama_result['response']}")
+                    logger.error(f"Raw response: {response_text}")
                     # Fallback to safe defaults
                     result = {
                         "boundary_detected": False,

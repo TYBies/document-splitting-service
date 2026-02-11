@@ -27,11 +27,14 @@ RUN poetry config virtualenvs.create false \
 # Production stage
 FROM python:3.11-slim
 
-# Install runtime dependencies for OpenCV and image processing
+# Install runtime dependencies for OpenCV, image processing, and Tesseract OCR
 RUN apt-get update && apt-get install -y \
     libglib2.0-0 \
     libgl1 \
     libgomp1 \
+    tesseract-ocr \
+    tesseract-ocr-deu \
+    tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user for security

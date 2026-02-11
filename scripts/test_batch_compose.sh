@@ -28,8 +28,8 @@ fi
 
 # Create .lock files to trigger processing
 echo "Creating .lock files..."
-touch "$INPUT_DIR/$BATCH1/$BATCH1.lock"
-touch "$INPUT_DIR/$BATCH2/$BATCH2.lock"
+touch "$INPUT_DIR/$BATCH1/.lock"
+touch "$INPUT_DIR/$BATCH2/.lock"
 
 echo ""
 echo "Test batches created:"
@@ -64,9 +64,9 @@ echo ""
 for BATCH in "$BATCH1" "$BATCH2"; do
     echo "Batch: $BATCH"
 
-    LOCK_FILE="$INPUT_DIR/$BATCH/$BATCH.lock"
-    FERTIG_FILE="$INPUT_DIR/$BATCH/$BATCH.fertig"
-    ERROR_FILE="$INPUT_DIR/$BATCH/$BATCH.error"
+    LOCK_FILE="$INPUT_DIR/$BATCH/.lock"
+    FERTIG_FILE="$INPUT_DIR/$BATCH/.fertig"
+    ERROR_FILE="$INPUT_DIR/$BATCH/.error"
 
     if [ -f "$FERTIG_FILE" ]; then
         echo "  Status: ✓ COMPLETED"

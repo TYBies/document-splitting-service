@@ -165,6 +165,31 @@ def get_tiff_page_pairs(input_dir: Path) -> list[tuple[Path, Path | None]]:
     return page_pairs
 
 
+def filter_bottom_tiff_files(files: list[str]) -> tuple[list[str], int]:
+    """
+    Filter out bottom-side TIFF files by filename.
+
+    This removes files that include "bottom.tif" or "bottom.tiff" (case-insensitive).
+
+    Args:
+        files: List of filenames (not full paths)
+
+    Returns:
+        (filtered_files, filtered_count)
+    """
+    filtered: list[str] = []
+    removed = 0
+
+    for name in files:
+        lowered = name.lower()
+        if "bottom.tif" in lowered or "bottom.tiff" in lowered:
+            removed += 1
+            continue
+        filtered.append(name)
+
+    return filtered, removed
+
+
 def is_blank_page(tiff_path: Path, blank_threshold: float = 0.99, white_value: int = 245) -> bool:
     """
     Detect if a page is mostly blank.
