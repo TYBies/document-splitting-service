@@ -78,8 +78,7 @@ class RegisterDetectionAgent:
         valid_methods = ["weighted", "voting", "any", "all"]
         if combination_method not in valid_methods:
             raise ValueError(
-                f"Invalid combination method: {combination_method}. "
-                f"Must be one of: {valid_methods}"
+                f"Invalid combination method: {combination_method}. Must be one of: {valid_methods}"
             )
 
         self.strategies = strategies

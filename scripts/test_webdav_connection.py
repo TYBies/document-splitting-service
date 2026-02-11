@@ -20,9 +20,9 @@ async def test_webdav() -> None:
     logger.info(f"WebDAV Input Dir: {config.webdav_input_dir}")
 
     fs = WebDAVFilesystem(
-        base_url=config.webdav_url,
-        username=config.webdav_username,
-        password=config.webdav_password,
+        base_url=config.webdav_url or "",
+        username=config.webdav_username or "",
+        password=config.webdav_password or "",
         webdav_path=config.webdav_path,
         verify_ssl=config.webdav_verify_ssl,
     )

@@ -60,7 +60,8 @@ def mock_document_processor():
     sample_doc = Document(
         id="test_doc",
         pages=[
-            DocumentPage(page_number=i, image_data=b"fake_image") for i in range(1, 6)  # 5 pages
+            DocumentPage(page_number=i, image_data=b"fake_image")
+            for i in range(1, 6)  # 5 pages
         ],
     )
 

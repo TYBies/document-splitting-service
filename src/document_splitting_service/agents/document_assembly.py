@@ -310,7 +310,7 @@ class DocumentAssemblyAgent:
         )
 
         logger.debug(
-            f"Created document {doc_id}: {len(pages)} pages, " f"confidence {avg_confidence:.2%}"
+            f"Created document {doc_id}: {len(pages)} pages, confidence {avg_confidence:.2%}"
         )
 
         return doc
