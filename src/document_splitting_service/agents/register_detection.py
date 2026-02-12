@@ -150,6 +150,14 @@ class RegisterDetectionAgent:
         strategies = [s for s, _ in valid_pairs]
         valid_results = [r for _, r in valid_pairs]
 
+        # ---- Definitive signal overrides ----
+        # Certain physical signals are unambiguous and short-circuit the
+        # weighted combination, same philosophy as wider-than-A4 skipping
+        # the content veto in the dimension strategy.
+        override = await self._check_definitive_overrides(image, valid_results, strategies)
+        if override is not None:
+            return override
+
         if self.combination_method == "weighted":
             return self._combine_weighted(valid_results, strategies)
         elif self.combination_method == "voting":
@@ -161,6 +169,92 @@ class RegisterDetectionAgent:
         else:
             logger.warning(f"Unknown combination method: {self.combination_method}, using weighted")
             return self._combine_weighted(valid_results, strategies)
+
+    async def _check_definitive_overrides(
+        self,
+        image: bytes,
+        results: list[RegisterResult],
+        strategies: list[RegisterDetectionStrategy],
+    ) -> RegisterResult | None:
+        """Check for unambiguous signals that override weighted combination.
+
+        Definitive signals:
+        1. Trennblatt keyword in OCR → automatic register (confidence 0.99)
+        2. Edge holes > 4 + OCR sparse → register (confidence 0.95)
+           Both physical (holes) and content (few words) must agree.
+           Ring-binder scans have holes on every page, so holes alone
+           are not sufficient — OCR must confirm sparse text.
+
+        Returns:
+            RegisterResult if a definitive signal is found, None otherwise.
+        """
+        edge_holes_result: RegisterResult | None = None
+        ocr_result: RegisterResult | None = None
+
+        for _strategy, result in zip(strategies, results, strict=False):
+            if result.detection_method == "edge_holes":
+                edge_holes_result = result
+            if result.detection_method == "ocr_sparsity":
+                ocr_result = result
+
+        # --- Trennblatt keyword already detected (OCR ran and found it) ---
+        if ocr_result and ocr_result.metadata.get("has_trennblatt"):
+            logger.info(
+                "Definitive override: Trennblatt keyword detected → automatic register "
+                f"(confidence={ocr_result.confidence})"
+            )
+            return RegisterResult(
+                is_register=True,
+                confidence=ocr_result.confidence,
+                reasoning=(
+                    f"Definitive signal: Trennblatt keyword detected in OCR. "
+                    f"{ocr_result.reasoning}"
+                ),
+                detection_method="definitive_trennblatt",
+                metadata={
+                    **ocr_result.metadata,
+                    "override_reason": "trennblatt_keyword",
+                },
+            )
+
+        # --- >4 edge holes + OCR confirms sparse text ---
+        # Ring-binder scans have holes on every page. Holes alone are not
+        # sufficient — OCR must also report sparse text (is_register=True).
+        # If OCR was pre-filtered (content page), is_register=False and
+        # the page falls through to normal weighted combination.
+        has_definitive_holes = (
+            edge_holes_result is not None
+            and edge_holes_result.metadata.get("hole_count", 0) > 4
+            and ocr_result is not None
+            and ocr_result.is_register
+        )
+
+        if has_definitive_holes:
+            logger.info(
+                f"Definitive override: >4 edge holes "
+                f"(count={edge_holes_result.metadata.get('hole_count')}) "
+                f"+ OCR sparse (words={ocr_result.metadata.get('word_count', '?')}) "
+                f"→ register (confidence=0.95)"
+            )
+            return RegisterResult(
+                is_register=True,
+                confidence=0.95,
+                reasoning=(
+                    f"Combined signal: >4 edge holes "
+                    f"(count={edge_holes_result.metadata.get('hole_count')}) "
+                    f"+ OCR sparse ({ocr_result.metadata.get('word_count', '?')} words). "
+                    f"{edge_holes_result.reasoning}"
+                ),
+                detection_method="definitive_edge_holes_ocr",
+                metadata={
+                    **edge_holes_result.metadata,
+                    "override_reason": "edge_holes_gt4_plus_ocr_sparse",
+                    "ocr_word_count": ocr_result.metadata.get("word_count"),
+                    "ocr_confidence": ocr_result.confidence,
+                },
+            )
+
+        return None
 
     def _combine_weighted(
         self,

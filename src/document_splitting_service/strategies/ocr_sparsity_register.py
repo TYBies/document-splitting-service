@@ -100,6 +100,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         self.max_words = max_words
         self.psm = psm
         self.foreground_skip_ratio = foreground_skip_ratio
+        self._skip_prefilter = False
 
     async def detect(self, image: bytes) -> RegisterResult:
         """Detect if image is a register by OCR text sparsity."""
@@ -115,6 +116,19 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                 detection_method="ocr_sparsity",
                 metadata={"error": str(e)},
             )
+
+    async def detect_without_prefilter(self, image: bytes) -> RegisterResult:
+        """Re-run OCR detection bypassing the foreground pre-filter.
+
+        Used when a definitive physical signal (e.g. >4 edge holes) indicates
+        the page is likely a register but the pre-filter blocked Tesseract.
+        This gives the Trennblatt keyword detection a chance to fire.
+        """
+        self._skip_prefilter = True
+        try:
+            return await self.detect(image)
+        finally:
+            self._skip_prefilter = False
 
     def _detect_sync(self, image: bytes) -> RegisterResult:
         """Synchronous OCR detection (runs in thread pool)."""
@@ -152,8 +166,15 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         # dark-colored register backgrounds (blue, red, dark green) have
         # pixels < 100 in grayscale but high saturation.
         # Threshold is orientation-adaptive: portrait=50, landscape=20.
+        #
+        # Bypass: when _skip_prefilter is set (e.g. definitive edge-hole signal),
+        # skip both tiers and go straight to Tesseract for keyword detection.
         foreground_ratio = float(np.mean(pixels < 100))
-        if foreground_ratio > self.foreground_skip_ratio and mean_saturation < sat_threshold:
+        if (
+            not self._skip_prefilter
+            and foreground_ratio > self.foreground_skip_ratio
+            and mean_saturation < sat_threshold
+        ):
             logger.debug(
                 f"OCR pre-filter (tier 1): foreground={foreground_ratio:.3f} "
                 f"> {self.foreground_skip_ratio}, saturation={mean_saturation:.1f} "
@@ -183,7 +204,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         # Catches gray text / light images (pixel values 100-180) that
         # tier 1 misses. Only applied to low-saturation pages — colored
         # register backgrounds are protected.
-        if mean_saturation < sat_threshold:
+        if not self._skip_prefilter and mean_saturation < sat_threshold:
             foreground_relaxed = float(np.mean(pixels < 180))
             if foreground_relaxed > self.foreground_skip_ratio:
                 logger.debug(
