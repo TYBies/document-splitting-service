@@ -33,6 +33,7 @@ poc_output/
 *.tiff
 *.pdf
 *.log
+*.png
 
 # Unit test / coverage reports
 htmlcov/
