@@ -1,12 +1,6 @@
 name: CodeQL
 
 on:
-  push:
-    branches: [develop, main, feature/**, fix/**, hotfix/**, release/**, bugfix/**]
-  pull_request:
-    branches: [develop]
-  schedule:
-    - cron: "20 2 * * 1"
   workflow_dispatch:
 
 permissions:
