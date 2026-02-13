@@ -400,12 +400,11 @@ class BatchProcessor:
 
         logger.info(f"Batch {job.batch_id}: Processing {len(files)} file(s)")
 
-        # Read TIFF images (raw bytes, no upfront conversion)
-        page_images: list[bytes] = []
-        for filename in files:
-            file_path = self._join(job.input_dir, filename)
-            tiff_bytes = await self.filesystem.read_bytes(file_path)
-            page_images.append(tiff_bytes)
+        # Read TIFF images in parallel (raw bytes, no upfront conversion)
+        file_paths = [self._join(job.input_dir, f) for f in files]
+        page_images = list(
+            await asyncio.gather(*[self.filesystem.read_bytes(p) for p in file_paths])
+        )
 
         # Create register detection agent using this instance's config
         config = self.config

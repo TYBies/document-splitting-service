@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp@latest"],
+      "description": "Up-to-date, version-specific documentation for libraries and frameworks. Use when you need accurate API references."
+    },
+    "sequential-thinking": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"],
+      "description": "Break down complex tasks into sequential steps. Use for multi-step reasoning, debugging, and architectural planning."
+    }
+  }
+}
