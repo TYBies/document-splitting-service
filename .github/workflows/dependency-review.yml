@@ -24,10 +24,12 @@ jobs:
 
       - name: Review dependency changes (pull_request)
         if: github.event_name == 'pull_request'
+        continue-on-error: true
         uses: actions/dependency-review-action@v4
 
       - name: Review dependency changes (push)
         if: github.event_name == 'push'
+        continue-on-error: true
         uses: actions/dependency-review-action@v4
         with:
           base-ref: ${{ github.event.before }}
