@@ -18,7 +18,7 @@ class TestEdgeHolesRegisterStrategyInit:
     def test_defaults(self):
         strategy = EdgeHolesRegisterStrategy()
         assert strategy.margin_ratio == 0.15
-        assert strategy.min_component_area_ratio == 0.0005
+        assert strategy.min_component_area_ratio == 0.001
         assert strategy.blank_foreground_ratio == 0.12
         assert strategy.min_color_saturation == 12.0
         assert strategy.content_veto_foreground_ratio == 0.15

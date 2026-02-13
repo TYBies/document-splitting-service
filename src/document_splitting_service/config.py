@@ -208,7 +208,7 @@ class SplittingConfig(BaseSettings):
         alias="STRATEGY_EDGE_HOLES_MARGIN_RATIO",
     )
     strategy_edge_holes_min_area_ratio: float = Field(
-        default=0.0005,
+        default=0.001,
         ge=0.0,
         le=0.01,
         description="Min component area ratio for hole/slot candidates",

@@ -39,7 +39,7 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
     def __init__(
         self,
         margin_ratio: float = 0.15,
-        min_component_area_ratio: float = 0.0005,
+        min_component_area_ratio: float = 0.001,
         blank_foreground_ratio: float = 0.12,
         blank_margin_ratio: float = 0.05,
         uniform_stddev_threshold: float = 15.0,
@@ -102,6 +102,9 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
             if area_ratio < self.min_component_area_ratio:
                 continue
             if w == 0 or h == 0:
+                continue
+            # Skip full-height edge artifacts (scan borders spanning >50% of ROI)
+            if h / roi_height > 0.5:
                 continue
             aspect = max(w / h, h / w)
             shape = "hole" if aspect <= 1.8 else "slot" if h > w and aspect >= 2.0 else "blob"
