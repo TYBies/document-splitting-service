@@ -25,6 +25,7 @@ import pytesseract
 from PIL import Image
 
 from document_splitting_service.strategies.base import RegisterDetectionStrategy, RegisterResult
+from document_splitting_service.utils.cpu_executor import get_cpu_executor
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         """Detect if image is a register by OCR text sparsity."""
         try:
             loop = asyncio.get_event_loop()
-            return await loop.run_in_executor(None, self._detect_sync, image)
+            return await loop.run_in_executor(get_cpu_executor(), self._detect_sync, image)
         except Exception as e:
             logger.error(f"OCR sparsity register detection failed: {e}")
             return RegisterResult(

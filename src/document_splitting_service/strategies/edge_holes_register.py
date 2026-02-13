@@ -7,12 +7,15 @@ Detects separator pages that look like divider tabs:
 - Binder holes or a vertical tab/slot along either edge (left or right)
 """
 
+import asyncio
 import logging
 from io import BytesIO
 
 import cv2
 import numpy as np
 from PIL import Image
+
+from document_splitting_service.utils.cpu_executor import get_cpu_executor
 
 from document_splitting_service.strategies.base import RegisterDetectionStrategy, RegisterResult
 
@@ -117,15 +120,12 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
         return components
 
     async def detect(self, image: bytes) -> RegisterResult:
-        """
-        Detect if image is a divider/register page by edge-hole heuristic.
+        """Detect if image is a divider/register page by edge-hole heuristic."""
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(get_cpu_executor(), self._detect_sync, image)
 
-        Args:
-            image: Page image bytes
-
-        Returns:
-            RegisterResult with detection outcome
-        """
+    def _detect_sync(self, image: bytes) -> RegisterResult:
+        """Synchronous edge-hole detection (runs in thread pool)."""
         try:
             img_pil = Image.open(BytesIO(image))
             img_array = np.array(img_pil)
