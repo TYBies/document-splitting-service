@@ -2,7 +2,7 @@ name: Tests
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop]
   push:
     branches: [develop, main, feature/**, fix/**, hotfix/**, release/**, bugfix/**]
   workflow_dispatch:
