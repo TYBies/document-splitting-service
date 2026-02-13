@@ -3,6 +3,14 @@
 # Run manually: pre-commit run --all-files
 # Update hooks: pre-commit autoupdate
 
+exclude: |
+  (?x)^(
+    \.claude/|
+    CLAUDE\.md$|
+    docs/CRITIC-REPORT\.md$|
+    \.mcp\.json$
+  )
+
 repos:
   # Code formatting
   - repo: https://github.com/pre-commit/pre-commit-hooks

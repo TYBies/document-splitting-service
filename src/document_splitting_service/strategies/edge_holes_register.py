@@ -15,9 +15,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from document_splitting_service.utils.cpu_executor import get_cpu_executor
-
 from document_splitting_service.strategies.base import RegisterDetectionStrategy, RegisterResult
+from document_splitting_service.utils.cpu_executor import get_cpu_executor
 
 logger = logging.getLogger(__name__)
 

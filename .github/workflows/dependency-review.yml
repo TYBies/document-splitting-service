@@ -22,5 +22,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Review dependency changes
+      - name: Review dependency changes (pull_request)
+        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@v4
+
+      - name: Review dependency changes (push)
+        if: github.event_name == 'push'
+        uses: actions/dependency-review-action@v4
+        with:
+          base-ref: ${{ github.event.before }}
+          head-ref: ${{ github.sha }}

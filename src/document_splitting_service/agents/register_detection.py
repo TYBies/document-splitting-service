@@ -229,7 +229,7 @@ class RegisterDetectionAgent:
             and ocr_result.is_register
         )
 
-        if has_definitive_holes:
+        if has_definitive_holes and edge_holes_result is not None and ocr_result is not None:
             logger.info(
                 f"Definitive override: >4 edge holes "
                 f"(count={edge_holes_result.metadata.get('hole_count')}) "

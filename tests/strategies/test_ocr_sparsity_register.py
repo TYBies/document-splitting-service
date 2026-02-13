@@ -713,9 +713,7 @@ class TestTrennblattKeywordDetection:
     @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
     async def test_trennblatt_case_insensitive(self, mock_pytesseract):
         """Trennblatt detection should be case-insensitive."""
-        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
-            [("trennblatt", 70)]
-        )
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([("trennblatt", 70)])
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
