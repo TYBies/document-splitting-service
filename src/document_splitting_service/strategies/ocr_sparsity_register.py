@@ -95,12 +95,14 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         max_words: int = 15,
         psm: int = 6,
         foreground_skip_ratio: float = _FOREGROUND_SKIP_RATIO,
+        ocr_max_dimension: int = 1024,
     ) -> None:
         self.lang = lang
         self.min_confidence = min_confidence
         self.max_words = max_words
         self.psm = psm
         self.foreground_skip_ratio = foreground_skip_ratio
+        self.ocr_max_dimension = ocr_max_dimension
         self._skip_prefilter = False
 
     async def detect(self, image: bytes) -> RegisterResult:
@@ -237,6 +239,15 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
             f"OCR pre-filter: foreground={foreground_ratio:.3f}, "
             f"saturation={mean_saturation:.1f} — running Tesseract"
         )
+
+        # Downscale for OCR performance (word counting doesn't need full resolution)
+        w, h = img_gray.size
+        max_dim = max(w, h)
+        if max_dim > self.ocr_max_dimension:
+            scale = self.ocr_max_dimension / max_dim
+            img_gray = img_gray.resize(
+                (int(w * scale), int(h * scale)), Image.LANCZOS
+            )
 
         custom_config = f"--psm {self.psm} --oem 1"
         data = pytesseract.image_to_data(

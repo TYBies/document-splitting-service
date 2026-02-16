@@ -77,7 +77,7 @@ class BatchProcessor:
         # Batch processing settings
         self.poll_interval = self.config.batch_poll_interval_seconds
         self.poll_enabled = self.config.batch_poll_enabled
-        self.max_parallel_batches = 3  # Process up to 3 batches concurrently
+        self.max_parallel_batches = self.config.batch_max_parallel
         self.retry_delay = 60  # Wait 60 seconds before retry
 
         logger.info(
