@@ -68,6 +68,7 @@ class TestOcrSparsityRegisterStrategyInit:
         assert strategy.max_words == 15
         assert strategy.psm == 6
         assert strategy.foreground_skip_ratio == _FOREGROUND_SKIP_RATIO
+        assert strategy.ocr_max_dimension == 1024
 
     def test_custom_init(self):
         strategy = OcrSparsityRegisterStrategy(
@@ -76,12 +77,14 @@ class TestOcrSparsityRegisterStrategyInit:
             max_words=20,
             psm=3,
             foreground_skip_ratio=0.12,
+            ocr_max_dimension=800,
         )
         assert strategy.lang == "eng"
         assert strategy.min_confidence == 70
         assert strategy.max_words == 20
         assert strategy.psm == 3
         assert strategy.foreground_skip_ratio == 0.12
+        assert strategy.ocr_max_dimension == 800
 
     def test_name_property(self):
         strategy = OcrSparsityRegisterStrategy()

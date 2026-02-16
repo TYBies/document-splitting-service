@@ -287,6 +287,7 @@ def get_register_agent(
                 min_confidence=config.strategy_ocr_sparsity_min_confidence,
                 max_words=config.strategy_ocr_sparsity_max_words,
                 psm=config.strategy_ocr_sparsity_psm,
+                ocr_max_dimension=config.strategy_ocr_sparsity_max_dimension,
             )
         )
         logger.debug(
