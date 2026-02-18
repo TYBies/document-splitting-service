@@ -170,13 +170,15 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         # pixels < 100 in grayscale but high saturation.
         # Threshold is orientation-adaptive: portrait=50, landscape=20.
         #
-        # Hard cutoff: foreground > 50% is always a content page (dark photos,
-        # dense text) regardless of saturation. No register has 50%+ foreground.
+        # Hard cutoff: foreground > 50% with low saturation is always a content
+        # page (dark photos, dense text). Colored registers (solid blue/red paper)
+        # can have high grayscale foreground but also high saturation — the
+        # saturation guard protects them just like tier 1.
         #
         # Bypass: when _skip_prefilter is set (e.g. definitive edge-hole signal),
         # skip both tiers and go straight to Tesseract for keyword detection.
         foreground_ratio = float(np.mean(pixels < 100))
-        if not self._skip_prefilter and foreground_ratio > 0.50:
+        if not self._skip_prefilter and foreground_ratio > 0.50 and mean_saturation < sat_threshold:
             logger.debug(
                 f"OCR pre-filter (hard cutoff): foreground={foreground_ratio:.3f} "
                 f"> 0.50 — definitely content, skipping Tesseract"
@@ -272,9 +274,7 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         short_side = min(w, h)
         if short_side > self.ocr_max_dimension:
             scale = self.ocr_max_dimension / short_side
-            img_gray = img_gray.resize(
-                (int(w * scale), int(h * scale)), Image.LANCZOS
-            )
+            img_gray = img_gray.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
 
         custom_config = f"--psm {self.psm} --oem 1"
         data = pytesseract.image_to_data(

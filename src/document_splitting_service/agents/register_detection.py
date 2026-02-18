@@ -228,9 +228,7 @@ class RegisterDetectionAgent:
         # max_words=5). If OCR was pre-filtered (no word count), we do NOT
         # override — the pre-filter already judged it as a content page.
         _DEFINITIVE_MAX_WORDS = 10
-        ocr_word_count = (
-            ocr_result.metadata.get("word_count") if ocr_result else None
-        )
+        ocr_word_count = ocr_result.metadata.get("word_count") if ocr_result else None
         ocr_not_content = ocr_result is not None and (
             ocr_result.is_register
             or (ocr_word_count is not None and ocr_word_count <= _DEFINITIVE_MAX_WORDS)
