@@ -217,16 +217,25 @@ class RegisterDetectionAgent:
                 },
             )
 
-        # --- >4 edge holes + OCR confirms sparse text ---
+        # --- >4 edge holes + OCR does not contradict ---
         # Ring-binder scans have holes on every page. Holes alone are not
-        # sufficient — OCR must also report sparse text (is_register=True).
-        # If OCR was pre-filtered (content page), is_register=False and
-        # the page falls through to normal weighted combination.
+        # sufficient — OCR must not indicate a content-heavy page.
+        # Accept when: OCR confirms sparse, OR OCR ran and found ≤10 words
+        # (register tabs can carry labels/reference numbers that push past
+        # max_words=5). If OCR was pre-filtered (no word count), we do NOT
+        # override — the pre-filter already judged it as a content page.
+        _DEFINITIVE_MAX_WORDS = 10
+        ocr_word_count = (
+            ocr_result.metadata.get("word_count") if ocr_result else None
+        )
+        ocr_not_content = ocr_result is not None and (
+            ocr_result.is_register
+            or (ocr_word_count is not None and ocr_word_count <= _DEFINITIVE_MAX_WORDS)
+        )
         has_definitive_holes = (
             edge_holes_result is not None
             and edge_holes_result.metadata.get("hole_count", 0) > 4
-            and ocr_result is not None
-            and ocr_result.is_register
+            and ocr_not_content
         )
 
         if has_definitive_holes and edge_holes_result is not None and ocr_result is not None:

@@ -170,9 +170,35 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
         # pixels < 100 in grayscale but high saturation.
         # Threshold is orientation-adaptive: portrait=50, landscape=20.
         #
+        # Hard cutoff: foreground > 50% is always a content page (dark photos,
+        # dense text) regardless of saturation. No register has 50%+ foreground.
+        #
         # Bypass: when _skip_prefilter is set (e.g. definitive edge-hole signal),
         # skip both tiers and go straight to Tesseract for keyword detection.
         foreground_ratio = float(np.mean(pixels < 100))
+        if not self._skip_prefilter and foreground_ratio > 0.50:
+            logger.debug(
+                f"OCR pre-filter (hard cutoff): foreground={foreground_ratio:.3f} "
+                f"> 0.50 — definitely content, skipping Tesseract"
+            )
+            return RegisterResult(
+                is_register=False,
+                confidence=0.0,
+                reasoning=(
+                    f"OCR pre-filter: foreground ratio {foreground_ratio:.3f} "
+                    f"exceeds 0.50 — content page (hard cutoff), OCR skipped."
+                ),
+                detection_method="ocr_sparsity",
+                metadata={
+                    "foreground_ratio": round(foreground_ratio, 4),
+                    "foreground_skip_ratio": self.foreground_skip_ratio,
+                    "mean_saturation": round(mean_saturation, 1),
+                    "sat_threshold": sat_threshold,
+                    "is_portrait": is_portrait,
+                    "ocr_skipped": True,
+                    "prefilter_tier": "hard_cutoff",
+                },
+            )
         if (
             not self._skip_prefilter
             and foreground_ratio > self.foreground_skip_ratio
@@ -240,11 +266,12 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
             f"saturation={mean_saturation:.1f} — running Tesseract"
         )
 
-        # Downscale for OCR performance (word counting doesn't need full resolution)
+        # Downscale for OCR performance (word counting doesn't need full resolution).
+        # Scale based on the shorter side so wide pages keep text readable.
         w, h = img_gray.size
-        max_dim = max(w, h)
-        if max_dim > self.ocr_max_dimension:
-            scale = self.ocr_max_dimension / max_dim
+        short_side = min(w, h)
+        if short_side > self.ocr_max_dimension:
+            scale = self.ocr_max_dimension / short_side
             img_gray = img_gray.resize(
                 (int(w * scale), int(h * scale)), Image.LANCZOS
             )
