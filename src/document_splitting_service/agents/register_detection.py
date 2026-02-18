@@ -188,10 +188,13 @@ class RegisterDetectionAgent:
         Returns:
             RegisterResult if a definitive signal is found, None otherwise.
         """
+        dimension_result: RegisterResult | None = None
         edge_holes_result: RegisterResult | None = None
         ocr_result: RegisterResult | None = None
 
         for _strategy, result in zip(strategies, results, strict=False):
+            if result.detection_method == "dimension":
+                dimension_result = result
             if result.detection_method == "edge_holes":
                 edge_holes_result = result
             if result.detection_method == "ocr_sparsity":
@@ -260,6 +263,38 @@ class RegisterDetectionAgent:
                     "override_reason": "edge_holes_gt4_plus_ocr_sparse",
                     "ocr_word_count": ocr_result.metadata.get("word_count"),
                     "ocr_confidence": ocr_result.confidence,
+                },
+            )
+
+        # --- Wider-than-A4 + edge holes agree → register ---
+        # When both physical signals agree, the evidence is strong.
+        # No content page is both wider than A4 AND has round binder holes
+        # that pass the edge_holes filters (shape, area, content veto).
+        if (
+            dimension_result is not None
+            and dimension_result.is_register
+            and edge_holes_result is not None
+            and edge_holes_result.is_register
+        ):
+            hole_count = edge_holes_result.metadata.get("hole_count", 0)
+            logger.info(
+                f"Definitive override: wider-than-A4 + edge holes "
+                f"(count={hole_count}) → register (confidence=0.90)"
+            )
+            return RegisterResult(
+                is_register=True,
+                confidence=0.90,
+                reasoning=(
+                    f"Combined physical signal: wider-than-A4 "
+                    f"(dimension conf={dimension_result.confidence:.2f}) "
+                    f"+ {hole_count} edge holes. "
+                    f"{edge_holes_result.reasoning}"
+                ),
+                detection_method="definitive_dimension_edge_holes",
+                metadata={
+                    **edge_holes_result.metadata,
+                    "override_reason": "dimension_plus_edge_holes",
+                    "dimension_confidence": dimension_result.confidence,
                 },
             )
 
