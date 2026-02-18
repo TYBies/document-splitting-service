@@ -107,7 +107,11 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
             if h / roi_height > 0.5:
                 continue
             aspect = max(w / h, h / w)
-            shape = "hole" if aspect <= 1.8 else "slot" if h > w and aspect >= 2.0 else "blob"
+            shape = (
+                "hole" if aspect <= 1.8
+                else "slot" if h > w and 2.0 <= aspect <= 5.0
+                else "blob"
+            )
             y_center = (y + h / 2) / roi_height
             components.append(
                 {
