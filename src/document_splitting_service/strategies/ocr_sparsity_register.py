@@ -337,6 +337,25 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
             confidence = _word_count_to_confidence(word_count)
         is_register = confidence > 0.0
 
+        # ---- Non-text content veto ----
+        # Tesseract can't read handwriting, photos, or architectural drawings.
+        # When OCR finds few words but the page has significant foreground
+        # (> 10%), the "sparsity" is an artefact of non-machine-text content.
+        # True register tabs have foreground < 5% (blank or uniformly colored).
+        # No saturation guard here — colored photos/handwriting also have high
+        # saturation but are NOT registers. The 10% threshold is safe because
+        # even deeply colored register backgrounds rarely exceed 10% in
+        # grayscale foreground (dark pixels < 100).
+        _NON_TEXT_FG_THRESHOLD = 0.10
+        if is_register and foreground_ratio > _NON_TEXT_FG_THRESHOLD:
+            logger.debug(
+                f"OCR non-text veto: {word_count} words but "
+                f"foreground={foreground_ratio:.3f} > {_NON_TEXT_FG_THRESHOLD} "
+                f"(sat={mean_saturation:.1f}) — likely handwriting/photos"
+            )
+            confidence = 0.0
+            is_register = False
+
         if is_register:
             word_list = ", ".join(w["text"] for w in high_conf_words[:5])
             reasoning = (
@@ -344,6 +363,12 @@ class OcrSparsityRegisterStrategy(RegisterDetectionStrategy):
                 f"(min_conf={self.min_confidence}). "
                 f"{'No words' if word_count == 0 else f'Words: [{word_list}]'}. "
                 f"Sparse page likely a register."
+            )
+        elif foreground_ratio > _NON_TEXT_FG_THRESHOLD and word_count <= self.max_words:
+            reasoning = (
+                f"OCR sparsity: {word_count} word(s) but foreground "
+                f"{foreground_ratio:.3f} > {_NON_TEXT_FG_THRESHOLD} suggests "
+                f"non-text content (handwriting/photos). Inconclusive."
             )
         else:
             reasoning = (

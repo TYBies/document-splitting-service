@@ -264,35 +264,65 @@ class RegisterDetectionAgent:
                 },
             )
 
-        # --- Wider-than-A4 + edge holes agree → register ---
-        # When both physical signals agree, the evidence is strong.
-        # No content page is both wider than A4 AND has round binder holes
-        # that pass the edge_holes filters (shape, area, content veto).
+        # --- Wider-than-A4 + edge holes + sparse content → register ---
+        # Binder-scanned content pages can also be wider-than-A4 with holes,
+        # so we need a content check before overriding. Two paths:
+        #   a) OCR ran and confirms sparse text (≤ _DEFINITIVE_MAX_WORDS), OR
+        #   b) Page is colored paper (sat ≥ 12) with very low foreground (≤ 5%)
+        #      — register tabs are uniformly colored with minimal ink.
+        eh_foreground = (
+            edge_holes_result.metadata.get("foreground_ratio", 1.0)
+            if edge_holes_result is not None
+            else 1.0
+        )
+        eh_colored = (
+            edge_holes_result.metadata.get("is_colored_paper", False)
+            if edge_holes_result is not None
+            else False
+        )
+        colored_and_sparse = eh_colored and eh_foreground <= 0.05
+        # For dimension+edge_holes, require either colored+sparse paper
+        # or OCR confirming very few words (≤5, stricter than the >4-holes
+        # override which allows ≤10). Binder-scanned envelopes can have
+        # 8-10 OCR words from addresses/stamps.
+        _DIM_EH_MAX_WORDS = 5
+        ocr_very_sparse = ocr_result is not None and (
+            ocr_result.is_register
+            or (ocr_word_count is not None and ocr_word_count <= _DIM_EH_MAX_WORDS)
+        )
+        dim_eh_content_ok = ocr_very_sparse or colored_and_sparse
         if (
             dimension_result is not None
             and dimension_result.is_register
             and edge_holes_result is not None
             and edge_holes_result.is_register
+            and dim_eh_content_ok
         ):
             hole_count = edge_holes_result.metadata.get("hole_count", 0)
             logger.info(
                 f"Definitive override: wider-than-A4 + edge holes "
-                f"(count={hole_count}) → register (confidence=0.90)"
+                f"(count={hole_count}) + content check passed "
+                f"(ocr_words={ocr_word_count}, colored={eh_colored}, "
+                f"fg={eh_foreground:.3f}) → register (confidence=0.90)"
             )
             return RegisterResult(
                 is_register=True,
                 confidence=0.90,
                 reasoning=(
-                    f"Combined physical signal: wider-than-A4 "
+                    f"Combined signal: wider-than-A4 "
                     f"(dimension conf={dimension_result.confidence:.2f}) "
-                    f"+ {hole_count} edge holes. "
+                    f"+ {hole_count} edge holes "
+                    f"+ content check (ocr_words={ocr_word_count}, "
+                    f"colored={eh_colored}, fg={eh_foreground:.3f}). "
                     f"{edge_holes_result.reasoning}"
                 ),
                 detection_method="definitive_dimension_edge_holes",
                 metadata={
                     **edge_holes_result.metadata,
-                    "override_reason": "dimension_plus_edge_holes",
+                    "override_reason": "dimension_plus_edge_holes_plus_content",
                     "dimension_confidence": dimension_result.confidence,
+                    "ocr_word_count": ocr_word_count,
+                    "colored_and_sparse": colored_and_sparse,
                 },
             )
 
