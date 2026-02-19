@@ -58,6 +58,10 @@ services:
       - STRATEGY_OCR_SPARSITY_PSM=${STRATEGY_OCR_SPARSITY_PSM:-6}
       - STRATEGY_OCR_SPARSITY_MAX_DIMENSION=${STRATEGY_OCR_SPARSITY_MAX_DIMENSION:-1024}
 
+      # Performance: limit Tesseract to 1 thread per call so the thread pool
+      # can run many OCR instances in parallel across all CPU cores.
+      - OMP_THREAD_LIMIT=${OMP_THREAD_LIMIT:-1}
+
       # Logging Configuration
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - LOG_FORMAT=${LOG_FORMAT:-json}
@@ -135,6 +139,10 @@ services:
 
       # Batch Processing Configuration
       - BATCH_SIZE=${BATCH_SIZE:-10}
+
+      # Performance: limit Tesseract to 1 thread per call so the thread pool
+      # can run many OCR instances in parallel across all CPU cores.
+      - OMP_THREAD_LIMIT=${OMP_THREAD_LIMIT:-1}
 
       # Logging
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
