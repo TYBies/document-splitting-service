@@ -7,6 +7,7 @@ Detects separator pages that look like divider tabs:
 - Binder holes or a vertical tab/slot along either edge (left or right)
 """
 
+import asyncio
 import logging
 from io import BytesIO
 
@@ -15,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from document_splitting_service.strategies.base import RegisterDetectionStrategy, RegisterResult
+from document_splitting_service.utils.cpu_executor import get_cpu_executor
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +39,7 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
     def __init__(
         self,
         margin_ratio: float = 0.15,
-        min_component_area_ratio: float = 0.0005,
+        min_component_area_ratio: float = 0.001,
         blank_foreground_ratio: float = 0.12,
         blank_margin_ratio: float = 0.05,
         uniform_stddev_threshold: float = 15.0,
@@ -101,8 +103,13 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
                 continue
             if w == 0 or h == 0:
                 continue
+            # Skip full-height edge artifacts (scan borders spanning >50% of ROI)
+            if h / roi_height > 0.5:
+                continue
             aspect = max(w / h, h / w)
-            shape = "hole" if aspect <= 1.8 else "slot" if h > w and aspect >= 2.0 else "blob"
+            shape = (
+                "hole" if aspect <= 1.8 else "slot" if h > w and 2.0 <= aspect <= 5.0 else "blob"
+            )
             y_center = (y + h / 2) / roi_height
             components.append(
                 {
@@ -117,15 +124,12 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
         return components
 
     async def detect(self, image: bytes) -> RegisterResult:
-        """
-        Detect if image is a divider/register page by edge-hole heuristic.
+        """Detect if image is a divider/register page by edge-hole heuristic."""
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(get_cpu_executor(), self._detect_sync, image)
 
-        Args:
-            image: Page image bytes
-
-        Returns:
-            RegisterResult with detection outcome
-        """
+    def _detect_sync(self, image: bytes) -> RegisterResult:
+        """Synchronous edge-hole detection (runs in thread pool)."""
         try:
             img_pil = Image.open(BytesIO(image))
             img_array = np.array(img_pil)
@@ -214,8 +218,11 @@ class EdgeHolesRegisterStrategy(RegisterDetectionStrategy):
                 content_vetoed = True
 
             if is_register:
+                # >4 holes is a definitive binder-hole signal
+                if hole_count > 4:
+                    confidence = 0.95
                 # Left-side holes (canonical binder position) get a slight boost
-                if hole_side == "left":
+                elif hole_side == "left":
                     confidence = 0.80 if is_colored_paper else 0.65
                 else:
                     confidence = 0.75 if is_colored_paper else 0.60

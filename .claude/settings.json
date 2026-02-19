@@ -1,0 +1,68 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Bash(poetry *)",
+      "Bash(poetry run *)",
+      "Bash(python *)",
+      "Bash(python -m *)",
+      "Bash(pytest *)",
+      "Bash(git *)",
+      "Bash(docker *)",
+      "Bash(docker-compose *)",
+      "Bash(pre-commit *)",
+      "Bash(uvicorn *)",
+      "Bash(ls *)",
+      "Bash(wc *)",
+      "Bash(sort *)",
+      "Bash(jq *)",
+      "Bash(curl *)"
+    ],
+    "deny": [
+      "Bash(rm -rf /)",
+      "Bash(rm -rf ~)",
+      "Bash(rm -rf .git)",
+      "Bash(git push --force)",
+      "Bash(git push -f)",
+      "Bash(chmod 777 *)",
+      "Bash(> /dev/sda*)",
+      "Bash(mkfs*)",
+      "Bash(dd if=*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const i=JSON.parse(d);const p=i.tool_input?.file_path||i.tool_input?.path||'';const blocked=['.env','.env.local','.env.production','.env.test','id_rsa','id_ed25519','.pem','.key'];if(blocked.some(b=>p.endsWith(b))){console.error('[HOOK] BLOCKED: Cannot write to sensitive file: '+p);process.exit(2)}console.log(JSON.stringify({decision:'approve'}))})\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const i=JSON.parse(d);const cmd=i.tool_input?.command||'';const dangerous=['rm -rf /','rm -rf ~','> /dev/sd','mkfs','dd if=',':(){:|:&};:','chmod -R 777 /','git push --force origin main','git push -f origin main','git push --force origin develop','git push -f origin develop'];if(dangerous.some(p=>cmd.includes(p))){console.error('[HOOK] BLOCKED dangerous command: '+cmd);process.exit(2)}console.log(JSON.stringify({decision:'approve'}))})\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const i=JSON.parse(d);const p=i.tool_input?.file_path||i.tool_input?.path||'';if(p&&/\\\\.py$/.test(p)){const{execFileSync}=require('child_process');try{execFileSync('black',[p],{stdio:['pipe','pipe','pipe'],timeout:10000});console.error('[HOOK] black formatted: '+p)}catch(e){}try{execFileSync('ruff',['check','--fix',p],{stdio:['pipe','pipe','pipe'],timeout:10000});console.error('[HOOK] ruff fixed: '+p)}catch(e){}}console.log(d)})\""
+          }
+        ]
+      }
+    ]
+  }
+}

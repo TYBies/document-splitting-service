@@ -111,6 +111,13 @@ class SplittingConfig(BaseSettings):
         description="Polling interval in seconds for batch processor",
         alias="BATCH_POLL_INTERVAL_SECONDS",
     )
+    batch_max_parallel: int = Field(
+        default=1,
+        ge=1,
+        le=10,
+        description="Max batches to process concurrently",
+        alias="BATCH_MAX_PARALLEL",
+    )
     max_retries: int = Field(
         default=3,
         ge=0,
@@ -208,7 +215,7 @@ class SplittingConfig(BaseSettings):
         alias="STRATEGY_EDGE_HOLES_MARGIN_RATIO",
     )
     strategy_edge_holes_min_area_ratio: float = Field(
-        default=0.0005,
+        default=0.001,
         ge=0.0,
         le=0.01,
         description="Min component area ratio for hole/slot candidates",
@@ -287,6 +294,13 @@ class SplittingConfig(BaseSettings):
         le=13,
         description="Tesseract page segmentation mode (PSM). 6=single block of text",
         alias="STRATEGY_OCR_SPARSITY_PSM",
+    )
+    strategy_ocr_sparsity_max_dimension: int = Field(
+        default=1024,
+        ge=256,
+        le=4096,
+        description="Max image dimension (px) for OCR. Larger images downscaled for speed.",
+        alias="STRATEGY_OCR_SPARSITY_MAX_DIMENSION",
     )
 
     strategy_keyword_enabled: bool = Field(

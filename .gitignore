@@ -20,8 +20,9 @@ env/
 *.swp
 *.swo
 
-# Claude Code agent configuration (local only)
-.claude/
+# Claude Code — ignore local/personal files, commit team-shared config
+.claude/settings.local.json
+.claude/logs/
 .agent
 *~
 .DS_Store
@@ -33,6 +34,7 @@ poc_output/
 *.tiff
 *.pdf
 *.log
+*.png
 
 # Unit test / coverage reports
 htmlcov/
