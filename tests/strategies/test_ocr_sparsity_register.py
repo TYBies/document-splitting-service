@@ -68,6 +68,7 @@ class TestOcrSparsityRegisterStrategyInit:
         assert strategy.max_words == 15
         assert strategy.psm == 6
         assert strategy.foreground_skip_ratio == _FOREGROUND_SKIP_RATIO
+        assert strategy.ocr_max_dimension == 1024
 
     def test_custom_init(self):
         strategy = OcrSparsityRegisterStrategy(
@@ -76,12 +77,14 @@ class TestOcrSparsityRegisterStrategyInit:
             max_words=20,
             psm=3,
             foreground_skip_ratio=0.12,
+            ocr_max_dimension=800,
         )
         assert strategy.lang == "eng"
         assert strategy.min_confidence == 70
         assert strategy.max_words == 20
         assert strategy.psm == 3
         assert strategy.foreground_skip_ratio == 0.12
+        assert strategy.ocr_max_dimension == 800
 
     def test_name_property(self):
         strategy = OcrSparsityRegisterStrategy()
@@ -111,7 +114,7 @@ def _make_content_heavy_image_bytes(width=400, height=600, foreground_ratio=0.15
     """Create RGB image with lots of dark pixels (simulating content page).
 
     foreground_ratio: fraction of pixels that should be dark (<100 in grayscale).
-    Returns RGB image so saturation check works (low saturation = grayscale text).
+    Returns RGB image with low saturation (black text on white = grayscale).
     """
     rng = np.random.RandomState(42)
     # Start with white image (RGB)
@@ -132,9 +135,10 @@ def _make_colored_register_image_bytes(
     height=600,
     color=(255, 165, 0),
 ) -> bytes:
-    """Create a colored register tab image (e.g. orange, green).
+    """Create a colored register tab image (e.g. orange, green, blue).
 
-    High color saturation, few dark pixels — should NOT be skipped by pre-filter.
+    High color saturation — should NOT be skipped by pre-filter even if
+    grayscale foreground ratio is high (saturation guard protects it).
     """
     img = Image.new("RGB", (width, height), color=color)
     buf = io.BytesIO()
@@ -301,6 +305,105 @@ class TestOcrSparsityPreFilter:
         result = await strategy.detect(_make_content_heavy_image_bytes(foreground_ratio=0.15))
 
         assert result.metadata["prefilter_tier"] == "strict"
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_dark_blue_register_not_skipped(self, mock_pytesseract):
+        """Dark blue register (high foreground in grayscale but high saturation) NOT skipped."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        # Blue (0,0,255) → grayscale ~29 → high foreground, but high saturation
+        result = await strategy.detect(_make_colored_register_image_bytes(color=(0, 0, 255)))
+
+        assert result.metadata["ocr_skipped"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_red_register_not_skipped(self, mock_pytesseract):
+        """Red register (high foreground in grayscale but high saturation) NOT skipped."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        # Red (255,0,0) → grayscale ~76 → high foreground, but high saturation
+        result = await strategy.detect(_make_colored_register_image_bytes(color=(255, 0, 0)))
+
+        assert result.metadata["ocr_skipped"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_portrait_page_reaches_ocr(self, mock_pytesseract):
+        """Portrait pages (no dimension pre-filter) should reach OCR if sparse."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        # Portrait white page — sparse, should reach Tesseract
+        result = await strategy.detect(_make_image_bytes(400, 600, "white"))
+
+        assert result.metadata["ocr_skipped"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_portrait_scan_tinted_content_skipped(self, mock_pytesseract):
+        """Portrait page with scan tint (sat ~25) and text is skipped.
+
+        Scan-tinted pages have saturation 20-40 which bypasses the strict
+        threshold (20) but is caught by the portrait-adaptive threshold (50).
+        This is the key speed optimization for typical scanned documents.
+        """
+        rng = np.random.RandomState(42)
+        # Warm off-white background (sat ~31 per pixel)
+        pixels = np.full((600, 400, 3), [245, 235, 215], dtype=np.uint8)
+        # Add 15% dark text pixels (low saturation)
+        n_dark = int(600 * 400 * 0.15)
+        dark_indices = rng.choice(600 * 400, size=n_dark, replace=False)
+        for ch in range(3):
+            pixels.reshape(-1, 3)[dark_indices, ch] = 50
+        img = Image.fromarray(pixels, mode="RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(buf.getvalue())
+
+        assert result.metadata["ocr_skipped"] is True
+        assert result.metadata["is_portrait"] is True
+        mock_pytesseract.image_to_data.assert_not_called()
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_landscape_scan_tinted_not_skipped(self, mock_pytesseract):
+        """Landscape page with scan tint (sat ~25) is NOT skipped — strict threshold.
+
+        Landscape pages use the strict saturation threshold (20) to protect
+        colored register tabs. A scan-tinted landscape page with sat > 20
+        reaches Tesseract, which helps suppress dimension strategy false positives.
+        """
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        rng = np.random.RandomState(42)
+        # Landscape warm off-white with 15% text
+        pixels = np.full((400, 600, 3), [245, 235, 215], dtype=np.uint8)
+        n_dark = int(400 * 600 * 0.15)
+        dark_indices = rng.choice(400 * 600, size=n_dark, replace=False)
+        for ch in range(3):
+            pixels.reshape(-1, 3)[dark_indices, ch] = 50
+        img = Image.fromarray(pixels, mode="RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(buf.getvalue())
+
+        assert result.metadata["ocr_skipped"] is False
+        assert result.metadata["is_portrait"] is False
+        mock_pytesseract.image_to_data.assert_called_once()
 
 
 # ---- max_words cutoff tests ----
@@ -547,7 +650,7 @@ class TestOcrSparsityWeightedCombination:
         mock_pytesseract.Output = MagicMock()
         mock_pytesseract.Output.DICT = "dict"
 
-        # White portrait page: edge_holes won't detect
+        # White page: edge_holes won't detect, OCR finds 0 words
         image_bytes = _make_image_bytes(400, 600, "white")
 
         agent = RegisterDetectionAgent(
@@ -584,3 +687,88 @@ class TestOcrSparsityWeightedCombination:
         assert result.confidence == 0.0
         # Weight 2.0 means this 0.0 heavily dilutes any visual strategy scores
         assert strategy.weight == 2.0
+
+
+# ---- Trennblatt keyword detection tests ----
+
+
+@pytest.mark.asyncio
+class TestTrennblattKeywordDetection:
+    """Tests for automatic Trennblatt keyword register detection."""
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_trennblatt_is_automatic_register(self, mock_pytesseract):
+        """Page with 'Trennblatt' text is automatically a register."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
+            [("FALKEN", 85), ("Trennblatt", 90)]
+        )
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_image_bytes())
+
+        assert result.is_register is True
+        assert result.confidence == 0.99
+        assert result.metadata["has_trennblatt"] is True
+        assert "Trennblatt" in result.reasoning
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_trennblatt_case_insensitive(self, mock_pytesseract):
+        """Trennblatt detection should be case-insensitive."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data([("trennblatt", 70)])
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_image_bytes())
+
+        assert result.is_register is True
+        assert result.confidence == 0.99
+        assert result.metadata["has_trennblatt"] is True
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_trennblatt_overrides_many_words(self, mock_pytesseract):
+        """Trennblatt should override word-count logic even with many words."""
+        words = [(f"word{i}", 80) for i in range(20)] + [("Trennblatt", 75)]
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(words)
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_image_bytes())
+
+        # Even with 20+ words, Trennblatt keyword forces register
+        assert result.is_register is True
+        assert result.confidence == 0.99
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_trennblatt_low_confidence_still_detected(self, mock_pytesseract):
+        """Trennblatt in low-confidence OCR words should still be detected."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
+            [("Trennblatt", 30)]  # below min_confidence threshold
+        )
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy(min_confidence=60)
+        result = await strategy.detect(_make_image_bytes())
+
+        # Trennblatt checked against all words, not just high-confidence
+        assert result.is_register is True
+        assert result.confidence == 0.99
+
+    @patch("document_splitting_service.strategies.ocr_sparsity_register.pytesseract")
+    async def test_no_trennblatt_uses_word_count(self, mock_pytesseract):
+        """Without Trennblatt, normal word-count logic applies."""
+        mock_pytesseract.image_to_data.return_value = _mock_tesseract_data(
+            [("Register", 85), ("A", 70)]
+        )
+        mock_pytesseract.Output = MagicMock()
+        mock_pytesseract.Output.DICT = "dict"
+
+        strategy = OcrSparsityRegisterStrategy()
+        result = await strategy.detect(_make_image_bytes())
+
+        assert result.metadata["has_trennblatt"] is False
+        assert result.confidence == 0.90  # 2 words -> (1-3) bucket

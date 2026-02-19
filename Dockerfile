@@ -63,7 +63,8 @@ ENV PYTHONPATH=/app/src:$PYTHONPATH \
     LOG_FORMAT=json \
     FILESYSTEM_TYPE=local \
     LOCAL_INPUT_DIR=/app/input \
-    LOCAL_OUTPUT_DIR=/app/output
+    LOCAL_OUTPUT_DIR=/app/output \
+    OMP_THREAD_LIMIT=1
 
 # Expose FastAPI port
 EXPOSE 8000

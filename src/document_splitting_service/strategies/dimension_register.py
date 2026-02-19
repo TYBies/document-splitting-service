@@ -12,6 +12,7 @@ in the TIFF DPI metadata, allowing reliable detection.
 Extracted from smart-automation's validate_register_by_dimensions().
 """
 
+import asyncio
 import logging
 from io import BytesIO
 
@@ -19,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 from document_splitting_service.strategies.base import RegisterDetectionStrategy, RegisterResult
+from document_splitting_service.utils.cpu_executor import get_cpu_executor
 
 logger = logging.getLogger(__name__)
 
@@ -93,21 +95,12 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
             return None
 
     async def detect(self, image: bytes) -> RegisterResult:
-        """
-        Detect if image is a separator page by dimensions.
+        """Detect if image is a separator page by dimensions."""
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(get_cpu_executor(), self._detect_sync, image)
 
-        Two independent signals:
-        1. Landscape: aspect ratio > threshold
-        2. Wider-than-A4: physical width > a4_width_mm + tolerance (from DPI metadata)
-
-        Both are subject to content density veto.
-
-        Args:
-            image: Page image bytes
-
-        Returns:
-            RegisterResult with detection outcome
-        """
+    def _detect_sync(self, image: bytes) -> RegisterResult:
+        """Synchronous dimension detection (runs in thread pool)."""
         try:
             img = Image.open(BytesIO(image))
             width, height = img.size

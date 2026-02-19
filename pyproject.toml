@@ -102,6 +102,7 @@ ignore_errors = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["src"]
+addopts = "--capture=sys"
 
 [tool.coverage.run]
 source = ["src"]
