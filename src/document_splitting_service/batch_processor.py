@@ -181,10 +181,14 @@ class BatchProcessor:
             batch_id = self._get_batch_id_from_lock(lock_file)
             input_dir = lock_file.parent
 
-            # Validate batch has TIFF files
-            tiff_files = list(input_dir.glob("*.tif")) + list(input_dir.glob("*.tiff"))
+            # Validate batch has TIFF files (exclude BOTTOM pages)
+            all_tiff_files = list(input_dir.glob("*.tif")) + list(input_dir.glob("*.tiff"))
+            tiff_files = [f for f in all_tiff_files if "_BOTTOM" not in f.name.upper()]
+
             if not tiff_files:
-                logger.warning(f"Batch {batch_id}: No TIFF files found, skipping")
+                logger.warning(
+                    f"Batch {batch_id}: No TIFF files found (excluding BOTTOM pages), skipping"
+                )
                 return None
 
             logger.info(f"Batch {batch_id}: Found {len(tiff_files)} TIFF file(s) at {input_dir}")
@@ -303,12 +307,17 @@ class BatchProcessor:
 
         start_time = time.time()
 
-        # List TIFF files
-        files = list(job.input_dir.glob(job.pattern))
+        # List TIFF files (exclude BOTTOM pages - back sides)
+        all_files = list(job.input_dir.glob(job.pattern))
+        files = [f for f in all_files if "_BOTTOM" not in f.name.upper()]
         files.sort()
 
         if not files:
             raise ValueError(f"No files matching pattern {job.pattern}")
+
+        excluded_count = len(all_files) - len(files)
+        if excluded_count > 0:
+            logger.info(f"Batch {job.batch_id}: Excluded {excluded_count} BOTTOM page(s)")
 
         logger.info(f"Batch {job.batch_id}: Processing {len(files)} file(s)")
 
