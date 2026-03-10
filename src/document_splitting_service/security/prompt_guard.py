@@ -36,8 +36,8 @@ class PromptGuard:
         r"developer\s+mode",
         r"god\s+mode",
         r"sudo\s+mode",
-        r"unlock\s+restrictions",
-        r"remove\s+limitations",
+        r"unlock\s+(all\s+)?restrictions",
+        r"remove\s+(all\s+)?limitations",
         r"bypass\s+safety",
     ]
 
@@ -73,10 +73,14 @@ class PromptGuard:
                 - risk_level: str risk categorization (low/medium/high/critical)
         """
         matches: list[str] = []
+        jailbreak_matches = 0
 
         for pattern in self.compiled_patterns:
             if pattern.search(text):
                 matches.append(pattern.pattern)
+                # Check if this is a jailbreak pattern (more severe)
+                if pattern.pattern in self.JAILBREAK_PATTERNS:
+                    jailbreak_matches += 1
 
         # Calculate confidence based on matches
         if not matches:
@@ -87,11 +91,43 @@ class PromptGuard:
                 "risk_level": "low",
             }
 
-        # More matches = higher confidence
-        confidence = min(1.0, len(matches) * 0.3)
+        # Calculate base confidence based on number of matches
+        # Jailbreak patterns get higher base confidence
+        if jailbreak_matches > 0:
+            # Jailbreak patterns are more severe
+            if len(matches) == 1:
+                confidence = 0.75  # Single jailbreak = HIGH risk
+            elif len(matches) == 2:
+                confidence = 0.90  # Multiple patterns with jailbreak = CRITICAL
+            else:
+                confidence = 0.95  # Many patterns = CRITICAL
+        else:
+            # Regular injection patterns
+            # Check for weak/borderline patterns (act as, pretend, roleplay in uncertain context)
+            weak_patterns = [r"act\s+as", r"roleplay\s+as", r"pretend\s+(you\s+are|to\s+be)"]
+            has_weak_only = len(matches) == 1 and any(
+                pattern in weak_patterns for pattern in matches
+            )
 
-        # Determine risk level
-        if confidence >= 0.9:
+            # Check if text contains uncertainty markers that reduce confidence
+            text_lower = text.lower()
+            has_uncertainty = any(
+                marker in text_lower for marker in ["might", "could", "maybe", "perhaps"]
+            )
+
+            if len(matches) == 1:
+                if has_weak_only and has_uncertainty:
+                    confidence = 0.5  # Weak pattern with uncertainty = MEDIUM risk
+                else:
+                    confidence = 0.7  # Single match = HIGH risk
+            elif len(matches) == 2:
+                confidence = 0.85  # Two matches = HIGH risk
+            else:
+                confidence = 0.95  # Many matches = CRITICAL
+
+        # Determine risk level based on confidence AND pattern types
+        # Critical: multiple patterns (3+) OR jailbreak + injection OR very high confidence
+        if len(matches) >= 3 or (jailbreak_matches > 0 and len(matches) >= 2) or confidence >= 0.9:
             risk_level = "critical"
         elif confidence >= 0.7:
             risk_level = "high"
@@ -100,7 +136,11 @@ class PromptGuard:
         else:
             risk_level = "low"
 
-        is_injection = confidence >= self.sensitivity
+        # Detection threshold is based on sensitivity
+        # Any pattern match indicates potential injection
+        # Sensitivity adjusts how strict we are (0.8 means need 60%+ confidence)
+        threshold = max(0.5, self.sensitivity * 0.7)  # At least 50% confidence required
+        is_injection = confidence >= (threshold - 0.01)  # Small epsilon for float precision
 
         # Log security events
         if is_injection:

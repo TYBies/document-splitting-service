@@ -16,12 +16,15 @@ class PIIRedactor:
     """
 
     PII_PATTERNS: dict[str, str] = {
-        "IBAN": r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b",
+        # IBAN: German (DE), Austrian (AT), Swiss (CH) with optional spaces
+        "IBAN": r"\b[A-Z]{2}\d{2}[\s]?\d{4}[\s]?\d{4}[\s]?\d{4}[\s]?\d{4}[\s]?\d{0,4}\b",
         "Email": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
         "German Tax ID": r"\b\d{11}\b",
-        "Phone": r"\b(\+49|0)\d{9,11}\b",
-        "Name Pattern": r"\b[A-Z][a-z]+ [A-Z][a-z]+\b",  # Simple name detection
-        "Address": r"\b\d{5}\s+[A-Z][a-z]+\b",  # German postal code + city
+        # Phone: +49 30 12345678, +491701234567, 030-12345678, 089 98765432
+        "Phone": r"\+?\d{1,3}[\s/-]?\d{2,4}[\s/-]?\d{4,10}",
+        "Name Pattern": r"\b[A-ZÄÖÜ][a-zäöüß]+ [A-ZÄÖÜ][a-zäöüßé]+\b",  # German names with umlauts
+        # Address: German postal code (5 digits) + city name with umlauts
+        "Address": r"\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]+\b",
         "Date of Birth": r"\b\d{2}\.\d{2}\.\d{4}\b",
     }
 

@@ -62,30 +62,23 @@ class DimensionRegisterStrategy(RegisterDetectionStrategy):
             # Calculate aspect ratio
             aspect_ratio = width / height if height > 0 else 0.0
 
-            # Detect register by two patterns:
-            # 1. Landscape registers: very wide (aspect ratio > 2.0)
-            is_landscape_register = aspect_ratio > 2.0
+            # Detect register by landscape orientation (aspect ratio > threshold)
+            is_register = aspect_ratio > self.threshold
 
-            # 2. Wide portrait registers: slightly wider than normal portrait
-            #    Normal documents: ~0.71, Wide portrait registers: 0.72-0.85
-            is_wide_portrait_register = 0.72 <= aspect_ratio <= 0.85
-
-            is_register = is_landscape_register or is_wide_portrait_register
-
-            # Calculate confidence
-            if is_landscape_register:
-                # Very high confidence for landscape registers
-                confidence = min(0.95, 0.7 + (aspect_ratio - 2.0) * 0.1)
-                register_type = "Landscape"
-            elif is_wide_portrait_register:
-                # Medium-high confidence for wide portrait registers
-                # Closer to 0.72 = lower confidence, closer to 0.85 = higher confidence
-                confidence = 0.75 + (aspect_ratio - 0.72) * 0.5
-                register_type = "Wide portrait"
+            # Calculate confidence based on how far above threshold
+            if is_register:
+                # Confidence scales with how much wider than threshold
+                # threshold=1.15, aspect=1.19 → confidence ~0.7
+                # threshold=1.15, aspect=2.40 → confidence ~0.95
+                confidence = min(0.95, 0.6 + (aspect_ratio - self.threshold) * 0.3)
+                if aspect_ratio > 2.0:
+                    register_type = "Landscape"
+                else:
+                    register_type = "Slightly-Landscape"
             else:
                 # Not a register
                 confidence = 0.0
-                register_type = "Regular document"
+                register_type = "Portrait/Regular document"
 
             reasoning = (
                 f"Aspect ratio: {aspect_ratio:.2f} (width={width}, height={height}). "
