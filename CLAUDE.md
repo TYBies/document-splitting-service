@@ -59,17 +59,25 @@ weighted_confidence = sum(confidence_i * weight_i) / sum(weight_i)
 
 Default weights: dimension=2.0, edge_holes=0.5, ocr_sparsity=2.0. A page is a register when `weighted_confidence > 0.5`. Use `combination_method="weighted"` (never `"any"`).
 
-### Special detection rules
+### Special detection rules (definitive overrides)
 
 - **Trennblatt keyword** in OCR text → automatic register (confidence 0.99)
-- **Edge holes > 4** → confidence 0.95 (definitive binder signal)
-- **Wider-than-A4 pages** skip content veto (physical width is unambiguous)
+- **Edge holes > 4 + OCR sparse** (≤5 words) → confidence 0.95 (definitive binder signal)
+- **Wider-than-A4 + edge holes + content check** → confidence 0.90. Content check requires OCR sparse (≤5 words) OR colored paper with low foreground (≤5%)
 - **Page 0000** = Deckblatt (cover page), excluded from register JSON output
-- **OCR sparsity** uses two-tier foreground pre-filter with orientation-adaptive saturation guard (portrait=50, landscape=20)
+
+### OCR sparsity strategy
+
+- Two-tier foreground pre-filter with orientation-adaptive saturation guard (portrait=50, landscape=20)
+- **Non-text content veto**: when OCR finds few words but foreground > 10%, page likely has handwriting/photos — confidence zeroed to prevent false positives
 
 ### Batch processor
 
 Monitors input directories for `.lock` files → processes batch → writes JSON results → creates `.fertig` (success) or `.error` (failure) marker file.
+
+### Performance
+
+- **OMP_THREAD_LIMIT=1** set in Dockerfile and docker-compose.yml — limits Tesseract to 1 thread per call, allowing the thread pool (16 workers) to run concurrent OCR instances for ~6-7x speedup
 
 ## Configuration
 
