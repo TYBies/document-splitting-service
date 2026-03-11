@@ -26,6 +26,7 @@ from .core.types import (
     ValidationResult,
 )
 from .factories import MicroAgentFactory, MicroAgentPipeline, SplittingServiceFactory
+from .sdk import DocumentSplitter, RegisterDetectionOutput, BoundaryDetectionOutput
 
 # Export interfaces and factories
 from .interfaces import (
@@ -63,4 +64,8 @@ __all__ = [
     "MicroAgentFactory",
     "MicroAgentPipeline",
     "SplittingServiceFactory",
+    # SDK facade
+    "DocumentSplitter",
+    "RegisterDetectionOutput",
+    "BoundaryDetectionOutput",
 ]
