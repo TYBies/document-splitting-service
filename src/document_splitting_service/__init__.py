@@ -26,7 +26,6 @@ from .core.types import (
     ValidationResult,
 )
 from .factories import MicroAgentFactory, MicroAgentPipeline, SplittingServiceFactory
-from .sdk import DocumentSplitter, RegisterDetectionOutput, BoundaryDetectionOutput
 
 # Export interfaces and factories
 from .interfaces import (
@@ -36,6 +35,7 @@ from .interfaces import (
     ISplittingAgent,
     IVisionClient,
 )
+from .sdk import BoundaryDetectionOutput, DocumentSplitter, RegisterDetectionOutput
 
 __all__ = [
     # Version
