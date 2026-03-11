@@ -67,7 +67,7 @@ Output format:
         - ``register_page_numbers``: convenience property returning list of page numbers
 
 Install:
-    pip install git+https://github.com/TYBies/document-splitting-service.git
+    pip install git+https://github.com/TYBies/document-splitting-service.git@feature/sdk-facade
 """
 
 from __future__ import annotations
