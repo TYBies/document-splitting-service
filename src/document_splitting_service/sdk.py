@@ -67,7 +67,11 @@ Output format:
         - ``register_page_numbers``: convenience property returning list of page numbers
 
 Install:
+    # Core SDK only (no web server)
     pip install git+https://github.com/TYBies/document-splitting-service.git@feature/sdk-facade
+
+    # With optional REST API server (includes FastAPI/Starlette)
+    pip install "git+https://github.com/TYBies/document-splitting-service.git@feature/sdk-facade#egg=document-splitting-service[api]"
 """
 
 from __future__ import annotations
