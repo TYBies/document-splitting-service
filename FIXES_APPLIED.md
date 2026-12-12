@@ -39,7 +39,7 @@ Type checking failed. Each module used different versions of truth.
 **Problem:** `api/library_mode.py` hardcoded:
 
 ```python
-SMART_AUTOMATION_PATH = Path("/Users/toyin/Projects/smart-automation")
+SMART_AUTOMATION_PATH = Path("path/to/smart-automation")
 ```
 
 - Only works on this developer's machine
@@ -156,7 +156,7 @@ def get_boundary_agent(
 ⚠️ Still need to run full test suite
 
 ```bash
-cd /Users/toyin/Projects/document-splitting-service
+cd path/to/document-splitting-service
 source .venv/bin/activate
 pytest tests/ -v
 ```

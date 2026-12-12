@@ -14,7 +14,7 @@
 
 ### FIX #2: Library Mode Hardcoded Path (CRITICAL)
 
-- **Problem**: Hardcoded `/Users/toyin/Projects/smart-automation`
+- **Problem**: Hardcoded `path/to/smart-automation`
 - **Solution**: Disabled gracefully, returns clear 503 message
 - **Updated**: api/library_mode.py, api/app.py
 - **Result**: No silent failures, clear error messages ✅

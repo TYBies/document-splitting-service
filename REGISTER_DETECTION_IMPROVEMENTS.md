@@ -207,7 +207,7 @@ The Deckblatt file already exists:
 **Expected Structure** (after implementation):
 
 ```
-/Users/toyin/Projects/docyardOutputPdf/
+path/to/docyardOutputPdf/
 ├── BK0005_0000.pdf              # Deckblatt
 ├── 0005_0004_TOP.pdf            # Register 1
 ├── 0005_0050_TOP.pdf            # Register 2
