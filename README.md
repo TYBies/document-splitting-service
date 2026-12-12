@@ -1,10 +1,13 @@
 # Document Splitting Service
 
-A scan batch can contain several documents. This Python service identifies where one document ends and the next begins, then groups the pages so they don’t have to be separated by hand.
+A scan batch can contain several documents. This Python service identifies where one document ends and the next
+begins, then groups the pages so they don’t have to be separated by hand.
 
-For example, if two letters are scanned into the same batch, the service returns the page filenames grouped by document. It can also detect divider sheets. The output is a page grouping, not a transcription or an extraction of invoice fields.
+For example, if two letters are scanned into the same batch, the service returns the page filenames grouped by
+document. It can also detect divider sheets. The output is a page grouping, not a transcription or an extraction of
+invoice fields.
 
-## Try the API locally
+## Installation: try the API locally
 
 You need Git and Docker with the Compose plugin. From a terminal:
 
@@ -21,11 +24,16 @@ Leave the service running. In another terminal, check its health:
 curl --fail http://127.0.0.1:8001/health
 ```
 
-Open <http://127.0.0.1:8001/docs> to inspect the requests and responses. This local check needs no model or API key. It checks that the web service is running, not that a model can split a batch. Press Ctrl+C in the first terminal to stop it.
+Open <http://127.0.0.1:8001/docs> to inspect the requests and responses. This local check needs no model or API
+key. It checks that the web service is running, not that a model can split a batch. Press Ctrl+C in the first
+terminal to stop it.
 
-## Split a batch
+## Usage: split a batch
 
-For model-assisted splitting, configure a reachable Ollama vision model or the Mistral provider. See [the configuration example](.env.example). With the default local mounts, place **synthetic test scans** in `input/demo/`. The API reads from the mounted input directory; the request contains a relative path, not an uploaded file.
+For model-assisted splitting, configure a reachable Ollama vision model or the Mistral provider. See [the
+configuration example](.env.example). With the default local mounts, place **synthetic test scans** in
+`input/demo/`. The API reads from the mounted input directory; the request contains a relative path, not an
+uploaded file.
 
 ```bash
 curl --fail http://127.0.0.1:8001/api/v1/split \
@@ -33,7 +41,8 @@ curl --fail http://127.0.0.1:8001/api/v1/split \
   -d '{"batch_id":"demo","input_path":"demo","pattern":"*.tif"}'
 ```
 
-The response lists the documents and the page filenames assigned to each. Cloud vision can send page content to the configured provider. Don’t use customer scans for a demo or commit `.env`, input files, logs or output documents.
+The response lists the documents and the page filenames assigned to each. Cloud vision can send page content to the
+configured provider. Don’t use customer scans for a demo or commit `.env`, input files, logs or output documents.
 
 ## Explore the implementation
 
