@@ -102,7 +102,7 @@ class BoundaryResult(BaseModel):
 
 ```python
 # Lines 11-15
-SMART_AUTOMATION_PATH = Path("/Users/toyin/Projects/smart-automation")
+SMART_AUTOMATION_PATH = Path("path/to/smart-automation")
 if str(SMART_AUTOMATION_PATH) not in sys.path:
     sys.path.insert(0, str(SMART_AUTOMATION_PATH))
 ```

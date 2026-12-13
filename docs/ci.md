@@ -1,6 +1,6 @@
 # GitHub Actions CI/CD Pipeline
 
-This directory contains GitHub Actions workflows for automated testing,
+[`.github/workflows/`](../.github/workflows/) contains GitHub Actions workflows for automated testing,
 security scanning, and code quality checks.
 
 ## Workflows
@@ -99,9 +99,9 @@ Configure these secrets in repository settings:
 Add these to your main README.md:
 
 ```markdown
-![Security Scanning](https://github.com/YOUR_USERNAME/document-splitting-service/workflows/Security%20Scanning/badge.svg)
-![Code Quality](https://github.com/YOUR_USERNAME/document-splitting-service/workflows/Code%20Quality/badge.svg)
-![Tests](https://github.com/YOUR_USERNAME/document-splitting-service/workflows/Tests/badge.svg)
+![Security Scanning](https://github.com/TYBies/document-splitting-service/workflows/Security%20Scanning/badge.svg)
+![Code Quality](https://github.com/TYBies/document-splitting-service/workflows/Code%20Quality/badge.svg)
+![Tests](https://github.com/TYBies/document-splitting-service/workflows/Tests/badge.svg)
 ```
 
 ## Local Testing
